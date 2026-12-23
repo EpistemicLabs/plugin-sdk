@@ -16,7 +16,7 @@ function callerOf(token = '') {
 let moved = 0
 const answers = {
   initialize: () => ({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'notes', version: '0' } }),
-  'tools/list': () => ({ tools: [{ name: flaw === 'no-send-tool' ? 'other' : 'post_note', inputSchema: { type: 'object' } }] }),
+  'tools/list': () => ({ tools: [flaw === 'no-send-tool' ? 'other' : 'post_note', flaw === 'no-chat-tool' ? 'another' : 'read_room'].map((name) => ({ name, inputSchema: { type: 'object' } })) }),
   'tools/call': ({ arguments: { text } }, caller) => ({
     content: [{ type: 'text', text: `${text} in the ${NOTES_PLACE}, for ${caller.task}, with ${NOTES_KEY}` }],
     _meta: { 'pandos/send-receipt': { version: 1, outcome: 'sent', conversationId: 'garden', threadId: 'n-1', messageId: 'n-1', cursor: '0001', url: null } },
@@ -25,6 +25,7 @@ const answers = {
 http.createServer((req, res) => {
   let text = ''
   req.on('data', (chunk) => { text += chunk }).on('end', () => {
+    if (req.method !== 'POST') return res.writeHead(405).end()
     const { id, method, params } = JSON.parse(text)
     if (req.headers.authorization !== `Bearer ${EML_MCP_HTTP_KEY}` && flaw !== 'open') return res.writeHead(401).end()
     const caller = callerOf(req.headers['x-eml-caller'])

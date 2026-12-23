@@ -1,13 +1,13 @@
 [
   {
     "name": "@engramprotocol/channel-bridge-sdk",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "tag": "latest",
-    "file": "engramprotocol-channel-bridge-sdk-1.0.0.tgz",
-    "files": 51,
-    "bytes": 44710,
-    "sha256": "f01ad7648c287d874f24ba0e41536e4018bb30dd6a52808ef0ac020ac29c71ca",
-    "shasum": "76e4a2dbe13403dc637ebd50f72717ac9851205b",
-    "integrity": "sha512-dhkMOLs/qLpaWJmo6ofMZ1Re0KGNtXdi+9LeMVd72CimkpjLhUfbLrKkVcai/LpXHhEhQHD09WhGoRRvf0ntkw=="
+    "file": "engramprotocol-channel-bridge-sdk-1.1.0.tgz",
+    "files": 53,
+    "bytes": 46615,
+    "sha256": "0718e9f8a37d7de7e56b27544094f8b6277a4cb99eac60c4f8d2ef9e7d5baf57",
+    "shasum": "5ae8cf7b25a4fac114861fe98ccbae95104fe2f1",
+    "integrity": "sha512-1sPJuUukpjYNYaLbR0VU7lt8MXBqwBLThfuhgHwFViXFPxDyNS/EWcnvDq8/FK+eoKGWG1u64tE7NEHpMbQH+A=="
   }
 ]

@@ -1,6 +1,6 @@
 {
   "name": "@engramprotocol/channel-bridge-sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "What a Pandos plugin is built with: its tool server, its channel, and a test kit",
   "license": "MIT",
   "repository": {
@@ -23,6 +23,10 @@
       "types": "./dist/contract.d.ts",
       "default": "./dist/contract.js"
     },
+    "./manifest": {
+      "types": "./dist/manifest-texts.d.ts",
+      "default": "./dist/manifest-texts.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
@@ -35,6 +39,9 @@
       ],
       "contract": [
         "dist/contract.d.ts"
+      ],
+      "manifest": [
+        "dist/manifest-texts.d.ts"
       ],
       "testing": [
         "dist/testing.d.ts"

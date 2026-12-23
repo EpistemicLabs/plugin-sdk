@@ -15,6 +15,7 @@ Needs Node 22 or later. The package is CommonJS and loads with `import` and `req
 | `@engramprotocol/channel-bridge-sdk` | a plugin's channel, and `sendTool` for tools that send messages |
 | `@engramprotocol/channel-bridge-sdk/tools` | a plugin's tool server |
 | `@engramprotocol/channel-bridge-sdk/testing` | a plugin's tests |
+| `@engramprotocol/channel-bridge-sdk/manifest` | the rules for the texts a `plugin.json` may hold |
 | `@engramprotocol/channel-bridge-sdk/contract` | a host that runs plugins; a plugin does not need it |
 
 The version is the version of the contract: a plugin's `plugin.json` names the versions it works with in `engines.sdk`.
@@ -79,6 +80,14 @@ While an account is on in no space, or the user let its channel hand over nothin
 false: what it brings is dropped, so it writes no message down for later.
 
 An image comes as a `ThreadFile` with its bytes; other media as a placeholder text.
+
+## What a plugin says of its channel
+
+`@engramprotocol/channel-bridge-sdk/manifest` holds the rules for the optional texts of a `plugin.json`, the ones Pandos reads
+it by: `auth.phone` (where on the phone a device is linked, and what to know before), `parts.channel.description` and
+`parts.channel.chatTools`. `manifestTextProblems(manifest)` lists what Pandos would refuse of them. Each is plain text in
+one line, shown as it is: a place up to 120 characters, the notice 300, the description 200. The chat tools are the
+plugin's own: before Pandos installs a version it asks the tool server whether it has them, and so does `toolPartContract`.
 
 ## Send tools
 

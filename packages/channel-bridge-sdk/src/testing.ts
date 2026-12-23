@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs'
 import type { describe, expect, it } from 'vitest'
 import type { ChannelAccount } from './account'
+import { manifestTextProblems } from './manifest-texts'
 import { memoryAccountState } from './memory-account-state'
 import { startTestChannel } from './test-channel'
 import { startTestTools } from './test-tools'
@@ -66,13 +67,14 @@ export function channelAccountContract(test: TestApi, name: string, make: () => 
  */
 export function toolPartContract({ describe, it, expect }: TestApi, name: string, options: TestToolsOptions): void {
   describe(`Tool part contract: ${name}`, () => {
-    it('has the send tools its manifest names', async () => {
-      const { parts } = JSON.parse(readFileSync(options.manifest, 'utf8')) as { parts: { mcp: { sendTools?: string[] } } }
+    it('has the tools its manifest names', async () => {
+      const { parts } = JSON.parse(readFileSync(options.manifest, 'utf8')) as { parts: { mcp: { sendTools?: string[] }; channel?: { chatTools?: Record<string, string> } } }
       const tools = await startTestTools(options)
       try {
         const names = await tools.list()
         expect(names.length).toBeGreaterThan(0)
-        expect((parts.mcp.sendTools ?? []).filter((tool) => !names.includes(tool))).toEqual([])
+        const named = [...(parts.mcp.sendTools ?? []), ...Object.values(parts.channel?.chatTools ?? {})]
+        expect(named.filter((tool) => !names.includes(tool))).toEqual([])
       } finally {
         await tools.stop()
       }
@@ -143,6 +145,15 @@ export function channelPartContract(test: TestApi, name: string, make: () => Pro
   }
 
   describe(`Channel part contract: ${name}`, () => {
+    it('describes itself in words Pandos takes', async () => {
+      const { manifest, close } = await make()
+      try {
+        expect(manifestTextProblems(JSON.parse(readFileSync(manifest, 'utf8')))).toEqual([])
+      } finally {
+        await close()
+      }
+    }, 60_000)
+
     tried('hands over a message once, as it was written, where its conversation has it', async ({ write }, start) => {
       const channel = await start()
       const thread = await write('one', 'First line\nSecond line')

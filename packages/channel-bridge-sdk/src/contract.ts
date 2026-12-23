@@ -6,4 +6,4 @@ export type { SendOutcome, SendReceipt } from './send-receipt'
 export { workerEnv } from './worker-env'
 
 /** The version of this SDK, which a manifest's `engines.sdk` names. */
-export const SDK_VERSION = '1.0.0'
+export const SDK_VERSION = '1.1.0'

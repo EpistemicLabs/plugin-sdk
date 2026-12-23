@@ -20,6 +20,6 @@
       "env": { "NOTES_KEY": { "secret": "apiKey" }, "NOTES_SERVICE": { "setting": "service" } },
       "sendTools": ["post_note"]
     },
-    "channel": { "entry": "dist/channel.cjs", "protocols": [1], "capabilities": ["threads"], "secrets": ["apiKey"] }
+    "channel": { "entry": "dist/channel.cjs", "protocols": [1], "capabilities": ["threads"], "secrets": ["apiKey"], "description": "A reply to a note an agent posted wakes the task it was posted for" }
   }
 }

@@ -30,14 +30,17 @@ describe('a tool server under test', () => {
   })
 
   it('fails the contract where it breaks a rule', async () => {
-    const failing = async (flaw: string): Promise<string[]> => {
+    const failing = async (flaw: string, manifest = options.manifest): Promise<string[]> => {
       process.env.TZ = `flaw-${flaw}`
       const cases: [string, () => Promise<void>][] = []
       const collect = { describe: (_name: string, body: () => void) => body(), it: (name: string, run: () => Promise<void>) => { cases.push([name, run]) }, expect }
-      toolPartContract(collect as unknown as TestApi, flaw, options)
+      toolPartContract(collect as unknown as TestApi, flaw, { ...options, manifest })
       return (await Promise.all(cases.map(([name, run]) => run().then(() => null, () => name)))).filter((name) => name !== null)
     }
     expect(await failing('no-send-tool')).toEqual([expect.stringContaining('its manifest names')])
+    const chats = join(__dirname, 'fixtures/notes-tools/plugin-chats.json')
+    expect(await failing('none', chats)).toEqual([])
+    expect(await failing('no-chat-tool', chats)).toEqual([expect.stringContaining('its manifest names')])
     expect(await failing('open')).toEqual([expect.stringContaining('nobody but Pandos')])
     expect(await failing('forbids')).toEqual([expect.stringContaining('nobody but Pandos')])
     expect(await failing('fails-at-end')).toEqual([expect.stringContaining('ends with Pandos')])

@@ -49,20 +49,22 @@ async function asUser() {
     'package.json': { name: 'user', private: true },
     'use.mjs': `import { defineThreadAdapter, runChannelPlugin, sendTool } from '${sdk.name}'
 import { SDK_VERSION } from '${sdk.name}/contract'
+import { manifestTextProblems } from '${sdk.name}/manifest'
 import { toolPartContract, startTestChannel } from '${sdk.name}/testing'
 import { CALLER_HEADER, runPluginTools, serveSharedPlugin, sharedPluginSettingsFrom, verifyCaller } from '${sdk.name}/tools'
-if (![defineThreadAdapter, runChannelPlugin, sendTool, toolPartContract, startTestChannel, runPluginTools, serveSharedPlugin, sharedPluginSettingsFrom, verifyCaller].every((each) => typeof each === 'function')) throw new Error('not all there')
+if (![defineThreadAdapter, runChannelPlugin, sendTool, manifestTextProblems, toolPartContract, startTestChannel, runPluginTools, serveSharedPlugin, sharedPluginSettingsFrom, verifyCaller].every((each) => typeof each === 'function')) throw new Error('not all there')
 if (SDK_VERSION !== '${sdk.version}' || typeof CALLER_HEADER !== 'string') throw new Error('wrong values')
 `,
-    'use.cjs': `for (const [name, one] of [['${sdk.name}', 'sendTool'], ['${sdk.name}/contract', 'FramePeer'], ['${sdk.name}/testing', 'channelPartContract'], ['${sdk.name}/tools', 'runPluginTools']]) if (typeof require(name)[one] !== 'function') throw new Error(name)
+    'use.cjs': `for (const [name, one] of [['${sdk.name}', 'sendTool'], ['${sdk.name}/contract', 'FramePeer'], ['${sdk.name}/manifest', 'manifestTextProblems'], ['${sdk.name}/testing', 'channelPartContract'], ['${sdk.name}/tools', 'runPluginTools']]) if (typeof require(name)[one] !== 'function') throw new Error(name)
 `,
     'use.ts': `import { defineThreadAdapter, sendTool, type ThreadAccount, type SendReceipt } from '${sdk.name}'
 import { SDK_VERSION } from '${sdk.name}/contract'
+import type { ChatToolNames, PhoneTexts } from '${sdk.name}/manifest'
 import { startTestTools, type TestTools } from '${sdk.name}/testing'
 import { runPluginTools, type PluginCaller, type PluginToolsOptions } from '${sdk.name}/tools'
 export const version: '${sdk.version}' = SDK_VERSION
 export const run: (options: PluginToolsOptions) => Promise<void> = runPluginTools
-export type All = [ThreadAccount, SendReceipt, TestTools, PluginCaller]
+export type All = [ThreadAccount, SendReceipt, TestTools, PluginCaller, ChatToolNames, PhoneTexts]
 // @ts-expect-error a number is no adapter: the types are really there
 defineThreadAdapter(1)
 void [sendTool, startTestTools]

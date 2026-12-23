@@ -26,6 +26,8 @@ dist/inbound-message.d.ts
 dist/inbound-message.js
 dist/index.d.ts
 dist/index.js
+dist/manifest-texts.d.ts
+dist/manifest-texts.js
 dist/memory-account-state.d.ts
 dist/memory-account-state.js
 dist/plugin-http.d.ts

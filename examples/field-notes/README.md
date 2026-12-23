@@ -5,7 +5,7 @@ A complete plugin with two parts, against a made-up service:
 - a **tool server** (`src/tools.ts`): agents post a note and read a thread
 - a **channel** (`src/channel.ts`): what people reply comes back to the task that wrote to them
 
-It is built with version 1.0.0 of the SDK. Pandos lists reviewed plugins only: you load yours from its folder.
+It is built with version 1.1.0 of the SDK. Pandos lists reviewed plugins only: you load yours from its folder.
 
 ## Try it
 
@@ -76,6 +76,19 @@ no links, no hidden files and no `node_modules`, at most 2,000 files and 64 MB a
 | `auth.providerScopes` | what the sign-in allows at your service, shown to the user |
 | `grants` | what Pandos lets the plugin do, below. The user sees each one before installing; a new one in an update stands out |
 | `parts.mcp.sendTools` | the tools that send a message people may reply to |
+| `parts.channel.description` | optional: what the channel does, in one sentence without a full stop |
+| `parts.channel.chatTools` | optional, for a channel with chats: which of the plugin's own tools `read`, `link` and `send` in a chat. Pandos names them to the agent |
+| `auth.phone` | optional, for a sign-in that links a phone (`"method": "device-link"`): where the phone lists its linked devices (`devices`), scans a QR code (`scan`) and takes a pairing code (`enterCode`), and what to know before linking (`notice`) |
+
+What you leave out of the last three, Pandos says in general words. They are plain text in one line, without markup or
+invisible characters: a place up to 120 characters, `notice` 300, `description` 200. `chatTools` may name only tools your own tool
+server has; Pandos asks it before installing. They came with version 1.1.0 of the SDK, and a Pandos from before it refuses
+a `plugin.json` that has them. For example:
+
+```json
+"auth": { "method": "device-link", "phone": { "devices": "Chatter › Settings › Devices", "scan": "Chatter › Settings › Devices › Add" } },
+"parts": { "channel": { "description": "A message in a chat a task holds wakes that task", "chatTools": { "read": "read_room", "send": "say" } } }
+```
 
 | Grant | Allows |
 | --- | --- |
