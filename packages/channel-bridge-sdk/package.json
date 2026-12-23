@@ -1,6 +1,6 @@
 {
   "name": "@engramprotocol/channel-bridge-sdk",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "What a Pandos plugin is built with: its tool server, its channel, and a test kit",
   "license": "MIT",
   "repository": {

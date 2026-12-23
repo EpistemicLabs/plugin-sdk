@@ -68,7 +68,9 @@ export function channelAccountContract(test: TestApi, name: string, make: () => 
 export function toolPartContract({ describe, it, expect }: TestApi, name: string, options: TestToolsOptions): void {
   describe(`Tool part contract: ${name}`, () => {
     it('has the tools its manifest names', async () => {
-      const { parts } = JSON.parse(readFileSync(options.manifest, 'utf8')) as { parts: { mcp: { sendTools?: string[] }; channel?: { chatTools?: Record<string, string> } } }
+      const manifest: unknown = JSON.parse(readFileSync(options.manifest, 'utf8'))
+      expect(manifestTextProblems(manifest)).toEqual([])
+      const { parts } = manifest as { parts: { mcp: { sendTools?: string[] }; channel?: { chatTools?: Record<string, string> } } }
       const tools = await startTestTools(options)
       try {
         const names = await tools.list()

@@ -6,7 +6,7 @@
   "description": "Posts notes to the rooms of a Field Notes service and brings the replies back.",
   "engines": {
     "pandos": { "min": "0.31.0-alpha.1", "below": "1.0.0" },
-    "sdk": { "min": "1.0.0", "below": "2.0.0" },
+    "sdk": { "min": "1.2.0", "below": "2.0.0" },
     "node": { "min": "22.0.0", "below": "99.0.0" }
   },
   "platforms": "any",

@@ -85,7 +85,9 @@ An image comes as a `ThreadFile` with its bytes; other media as a placeholder te
 
 `@engramprotocol/channel-bridge-sdk/manifest` holds the rules for the optional texts of a `plugin.json`, the ones Pandos reads
 it by: `auth.phone` (where on the phone a device is linked, and what to know before), `parts.channel.description` and
-`parts.channel.chatTools`. `manifestTextProblems(manifest)` lists what Pandos would refuse of them. Each is plain text in
+`parts.channel.chatTools`. `manifestTextProblems(manifest)` lists what Pandos would refuse of them in a whole `plugin.json`:
+`auth.phone` needs a sign-in with `"method": "device-link"`, `chatTools` a tool server and the `chats` grant, and each of the
+three an `engines.sdk.min` of 1.2.0 or later. A `plugin.json` without them needs none of this. Each is plain text in
 one line, shown as it is: a place up to 120 characters, the notice 300, the description 200. The chat tools are the
 plugin's own: before Pandos installs a version it asks the tool server whether it has them, and so does `toolPartContract`.
 
