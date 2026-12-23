@@ -1,0 +1,28 @@
+# Publishes what release/release.json names and npm does not have yet, with npm's trusted publishing: no token is kept.
+# The package has to exist on npm first; RELEASE.md says how the first version gets there.
+name: release
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: npm # needs the approval of a reviewer
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm install --global --ignore-scripts npm@12.2.3
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run pack # stops unless this is the reviewed archive
+      - run: npm run check:install
+      - run: node scripts/publish.mjs
+      - run: node scripts/check-install.mjs --public

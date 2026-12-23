@@ -1,0 +1,125 @@
+import * as http from 'http'
+import type { AddressInfo } from 'net'
+import { join } from 'path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { channelPartContract, memoryAccountState, startTestChannel } from '../src/testing'
+import type { ChannelPartHarness, TestApi, TestLink } from '../src/testing'
+
+// The contract every built channel is tried against (testing.ts), on a channel that keeps it, and on ones that break a rule each.
+
+const manifest = join(__dirname, 'fixtures/notes-channel/plugin.json')
+
+async function notesService(): Promise<ChannelPartHarness> {
+  const notes: { room: string; at: string; text: string }[] = []
+  const server = http.createServer((_req, res) => res.end(JSON.stringify(notes)))
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  return {
+    manifest,
+    values: { service: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, apiKey: 'placeholder' },
+    write: async (room, text) => {
+      notes.push({ room, at: String(notes.length + 1).padStart(4, '0'), text })
+      return { channelId: room, threadTs: 'first' }
+    },
+    close: async () => { server.closeAllConnections(); await new Promise((done) => server.close(done)) },
+  }
+}
+
+channelPartContract({ describe, it, expect }, 'field notes', notesService)
+
+describe('a channel with a device link', () => {
+  const chat = join(__dirname, 'fixtures/notes-chat/plugin.json')
+  const pair = async (link: TestLink) => {
+    await vi.waitFor(async () => expect((await link.status()).state).toBe('unlinked'))
+    expect(await link.start('code', '+491701234567')).toEqual({ state: 'linking', pairingCode: 'MADE-UP' })
+  }
+
+  it('is linked before it is waited for, stays linked over a restart, and is unlinked only when told to', async () => {
+    const state = memoryAccountState()
+    const first = await startTestChannel({ manifest: chat, values: {}, state, link: pair })
+    expect(await first.link.status()).toEqual({ state: 'connected', phone: '+491701234567' })
+    expect(await first.stop()).toEqual({ code: 0, killed: false })
+    const seen: string[] = []
+    const again = await startTestChannel({ manifest: chat, values: {}, state, link: async (link) => { seen.push((await link.status()).state) } })
+    expect(seen).not.toContain('unlinked')
+    await again.link.end()
+    expect((await again.link.status()).state).toBe('unlinked')
+    await again.stop()
+    expect(await state.get(['phone'])).toEqual({})
+  }, 60_000)
+
+  it('ends when its link cannot be made', async () => {
+    await expect(startTestChannel({ manifest: chat, values: {}, link: async () => { throw new Error('no phone') } })).rejects.toThrow('no phone')
+  })
+})
+
+describe('channelPartContract on a channel that breaks a rule', () => {
+  const before = process.env.TZ
+  afterEach(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before })
+
+  /** The cases that fail, by what they say. */
+  const failing = async (flaw: string): Promise<string[]> => {
+    // One of the few variables a channel's process gets.
+    process.env.TZ = `flaw-${flaw}`
+    const cases: [string, () => Promise<void>][] = []
+    const collect = { describe: (_name: string, body: () => void) => body(), it: (name: string, run: () => Promise<void>) => { cases.push([name, run]) }, expect }
+    channelPartContract(collect as unknown as TestApi, flaw, notesService)
+    const results = await Promise.all(cases.map(([name, run]) => run().then(() => null, () => name)))
+    return results.filter((name) => name !== null)
+  }
+
+  it('finds a changed text, a message handed over unasked, and one that is lost', async () => {
+    expect(await failing('trims')).toEqual([expect.stringContaining('as it was written')])
+    expect(await failing('asks-nobody')).toEqual([expect.stringContaining('no task waits for')])
+    expect(await failing('loses')).toEqual([expect.stringContaining('loses no message')])
+  }, 60_000)
+
+  it('reads a conversation of many pages to its end', async () => {
+    const { values, write, close } = await notesService()
+    process.env.TZ = 'flaw-small-pages'
+    for (let n = 0; n < 150; n++) await write('one', `Note ${n}`)
+    const channel = await startTestChannel({ manifest, values })
+    const read = await channel.read({ channelId: 'one', threadTs: 'first' })
+    expect(read).toHaveLength(150)
+    await channel.stop()
+    await close()
+  }, 60_000)
+
+  it('counts a message as received only once it is stored, and gets one again that was not', async () => {
+    const { values, write, close } = await notesService()
+    delete process.env.TZ
+    const settle: ((stored: boolean) => void)[] = []
+    const store = () => new Promise<void>((done, fail) => settle.push((stored) => (stored ? done() : fail(new Error('not stored')))))
+    const channel = await startTestChannel({ manifest, values, store })
+    await write('one', 'Keep me')
+    await vi.waitFor(() => expect(settle).toHaveLength(1))
+    expect(channel.messages).toEqual([])
+    settle[0](false)
+    await vi.waitFor(() => expect(settle).toHaveLength(2))
+    expect(channel.messages).toEqual([])
+    settle[1](true)
+    await vi.waitFor(() => expect(channel.messages.map(({ text }) => text)).toEqual(['Keep me']))
+    await channel.stop()
+    await close()
+  }, 60_000)
+
+  it('refuses what a channel asks for another account, as Pandos does', async () => {
+    const { values, write, close } = await notesService()
+    process.env.TZ = 'flaw-other-account'
+    const state = memoryAccountState()
+    await state.set({ kept: Buffer.from('mine') })
+    const channel = await startTestChannel({ manifest, values, state })
+    await write('one', 'Hello')
+    await vi.waitFor(() => expect(channel.messages).toHaveLength(1))
+    expect(Object.keys(await state.get(['kept']))).toEqual(['kept'])
+    await channel.stop()
+    await close()
+  }, 60_000)
+
+  it('starts no channel that says it is another version, or refuses its values', async () => {
+    const { values, close } = await notesService()
+    await expect(startTestChannel({ manifest, values: {} })).rejects.toThrow('did not open the sign-in')
+    process.env.TZ = 'flaw-version'
+    await expect(startTestChannel({ manifest, values })).rejects.toThrow('not what the manifest says: version')
+    await close()
+  })
+})

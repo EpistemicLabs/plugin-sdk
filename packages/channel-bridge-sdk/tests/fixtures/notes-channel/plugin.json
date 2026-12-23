@@ -1,0 +1,5 @@
+{
+  "manifestVersion": 2, "id": "field-notes", "version": "0.3.0", "name": "Field Notes",
+  "settings": { "service": { "type": "text", "label": "Address", "required": true } },
+  "parts": { "channel": { "entry": "channel.cjs", "protocols": [1], "capabilities": ["threads"], "secrets": ["apiKey"] } }
+}

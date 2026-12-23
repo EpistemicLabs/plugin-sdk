@@ -1,0 +1,4 @@
+{
+  "manifestVersion": 2, "id": "field-notes", "version": "0.3.0", "name": "Field Notes",
+  "parts": { "mcp": { "entry": "tools.cjs", "env": { "NOTES_KEY": { "secret": "apiKey" }, "NOTES_PLACE": "garden" }, "sendTools": ["post_note"] } }
+}

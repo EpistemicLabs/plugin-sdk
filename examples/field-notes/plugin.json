@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "field-notes",
+  "version": "0.1.0",
+  "name": "Field Notes",
+  "description": "Posts notes to the rooms of a Field Notes service and brings the replies back.",
+  "engines": {
+    "pandos": { "min": "0.31.0-alpha.1", "below": "1.0.0" },
+    "sdk": { "min": "1.0.0", "below": "2.0.0" },
+    "node": { "min": "22.0.0", "below": "99.0.0" }
+  },
+  "platforms": "any",
+  "secrets": { "apiKey": { "label": "API key" } },
+  "settings": { "service": { "type": "text", "label": "Address of the service", "required": true } },
+  "auth": { "method": "token", "providerScopes": ["notes:read", "notes:write"] },
+  "grants": ["task-replies"],
+  "parts": {
+    "mcp": {
+      "entry": "dist/tools.cjs",
+      "env": { "NOTES_KEY": { "secret": "apiKey" }, "NOTES_SERVICE": { "setting": "service" } },
+      "sendTools": ["post_note"]
+    },
+    "channel": { "entry": "dist/channel.cjs", "protocols": [1], "capabilities": ["threads"], "secrets": ["apiKey"] }
+  }
+}

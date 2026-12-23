@@ -1,0 +1,5 @@
+{
+  "manifestVersion": 2, "id": "notes-chat", "version": "0.3.0", "name": "Notes Chat",
+  "auth": { "method": "device-link" },
+  "parts": { "channel": { "entry": "channel.cjs", "protocols": [1], "capabilities": ["chats", "device-link"] } }
+}
