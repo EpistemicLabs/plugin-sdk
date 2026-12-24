@@ -105,7 +105,7 @@ a `plugin.json` that has them. For example, in a plugin that links a phone and h
 | `session-files` | save files into the folder of the session that calls a tool. It gives no way to read any |
 
 For `chats` and `session-files`, `runPluginTools` hands `newServer` a client as its second argument (`PandosHost`). The example
-[Hotline](https://github.com/EpistemicLabs/plugin-sdk/tree/main/examples/chat-and-files) uses both, with a channel that has chats.
+[Hotline](https://github.com/pandos-ai/plugin-sdk/tree/main/examples/chat-and-files) uses both, with a channel that has chats.
 
 ## Rules a plugin keeps
 

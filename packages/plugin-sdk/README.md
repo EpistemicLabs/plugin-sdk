@@ -17,10 +17,10 @@ Needs Node 22.12 or later, 24, or 26 and up. The package is CommonJS and loads w
 | `@pandos.ai/plugin-sdk/manifest` | the check of a `plugin.json` |
 | `@pandos.ai/plugin-sdk/testing` | a plugin's tests |
 
-Nothing else can be imported. [Changes](https://github.com/EpistemicLabs/plugin-sdk/blob/main/CHANGELOG.md) and
-[what stays compatible](https://github.com/EpistemicLabs/plugin-sdk/blob/main/COMPATIBILITY.md) are in the repository, with two complete
-plugins to start from: [Field Notes](https://github.com/EpistemicLabs/plugin-sdk/tree/main/examples/field-notes), a channel with threads and a tool that sends,
-and [Hotline](https://github.com/EpistemicLabs/plugin-sdk/tree/main/examples/chat-and-files), a channel with chats and tools that work through Pandos.
+Nothing else can be imported. [Changes](https://github.com/pandos-ai/plugin-sdk/blob/main/CHANGELOG.md) and
+[what stays compatible](https://github.com/pandos-ai/plugin-sdk/blob/main/COMPATIBILITY.md) are in the repository, with two complete
+plugins to start from: [Field Notes](https://github.com/pandos-ai/plugin-sdk/tree/main/examples/field-notes), a channel with threads and a tool that sends,
+and [Hotline](https://github.com/pandos-ai/plugin-sdk/tree/main/examples/chat-and-files), a channel with chats and tools that work through Pandos.
 
 ## What a plugin is
 
@@ -37,7 +37,8 @@ A plugin is a program with the user's rights. To try one, start Pandos in develo
 Settings › Pandos Plugins › Add plugin › **From a folder**:
 
 ```
-EML_COCKPIT_HOME=~/pandos-plugin-test EML_COCKPIT_PLUGIN_DEVELOPER=1 COCKPIT_PORT=4330 eml-cockpit
+EML_COCKPIT_HOME=~/pandos-plugin-test EML_COCKPIT_PLUGIN_DEVELOPER=1 COCKPIT_PORT=4330 \
+  ~/.eml-cockpit/node/current/bin/node ~/.eml-cockpit/app/current/node_modules/eml-cockpit/dist/index.js
 ```
 
 ## A chat plugin, from start to end
