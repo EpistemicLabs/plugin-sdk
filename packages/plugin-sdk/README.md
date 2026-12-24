@@ -465,7 +465,7 @@ the module: else one customer's data reaches another's.
 - A channel that delivers what was missed by itself once a connection opens answers `readThread` with no messages.
 
 **Whose account it is.** When a user replaces a sign-in, for a new token or a lost one, Pandos sees another sign-in. With
-`identity()` it can tell that it is the same account, and hands the open threads of the old one over, with the answers that wait:
+`identity()` it can tell that it is the same account, and hands the open threads of the old one over, each with its own task's answers:
 
 ```ts
 async identity() {
@@ -479,10 +479,12 @@ async identity() {
   Pandos only compares it and shows it nowhere.
 - When it cannot be told now, answer `{ kind: 'unavailable', reason, retryable }`. With `retryable: true` the connection counts as failed, as when
   `onConnected` rejects for another reason, and Pandos asks at the next one. Never guess: a wrong text gives one person's threads to another.
-- Threads go over only in a space where the old sign-in is no longer on, and only when the new one is the one account of your channel there
-  that fits. While another account of your channel in that space cannot say whose it is, none do.
-- `identity` may be left out. Then no thread goes over: the old ones end with the sign-in they were made with. A chat goes by the phone it is
-  linked to (below) and needs none.
+- A thread stays with the old sign-in while that is still on in the space, while another account of your channel there is the same one too or
+  cannot say whose it is, while an answer another open task has not read is in the way, or when it was linked while its sign-in could not say
+  whose it is. Except for the last reason, it goes over at a later connection, once nothing is in the way. It is deleted 30 days after its sign-in went.
+- The first text an account says holds for the threads it had before, too: a sign-in made with an older version of your plugin keeps them.
+- `identity` may be left out. Then no thread goes over: the old ones end with the sign-in they were made with. A Pandos without this never asks, and
+  nothing goes over there either. A chat goes by the phone it is linked to (below) and needs none.
 
 `state` is what a sign-in keeps between starts, by key, as bytes. A `set` writes all of its entries or none; `null` deletes one.
 

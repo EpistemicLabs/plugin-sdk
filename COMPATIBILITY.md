@@ -17,6 +17,8 @@ starts a plugin when that version is within the plugin's `engines.sdk`, and the 
 
 - `min` is the first SDK that knows the fields your `plugin.json` has, not the one you build with. For 1.3.0 that is still 1.2.0.
 - `"below": "2.0.0"` holds for every 1.x.
+- What an older Pandos does not know, it does not ask for. `identity()` of a channel is such a thing: without it on both sides, no thread of a
+  replaced sign-in goes over to the new one.
 
 ## Versions
 
