@@ -5,7 +5,7 @@ export type { ChatAccount, ChatLink, ChatLookup, ChatSendFailure, ChatSendOutcom
 export type { ChannelUnavailable } from './unavailable'
 export type { AdapterContext } from './adapter-context'
 export type { AccountState } from './account-state'
-export type { ChannelCapability } from './channel-protocol'
+export type { ChannelCapability } from './channel-capabilities'
 export { runChannelPlugin } from './channel-worker'
 export type { SendReceipt } from './send-receipt'
 export { sendTool } from './send-tool'

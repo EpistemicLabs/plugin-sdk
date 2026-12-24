@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { compareCores, isVersion } from './versions'
 
 /**
  * What a plugin.json says about its channel for people and agents to read: where to link a device on the phone, what the
@@ -65,10 +66,9 @@ export function misplacedTexts({ engines, auth, grants, parts: { mcp, channel } 
 
 /** Whether every SDK from `min` on knows these fields. */
 function hasTexts(min = ''): boolean {
-  const [, major, minor, before] = /^(\d+)\.(\d+)\.\d+(-.+)?$/.exec(min) ?? []
-  const [wantedMajor, wantedMinor] = TEXTS_SINCE.split('.').map(Number) as [number, number]
-  const at = Number(major) - wantedMajor || Number(minor) - wantedMinor
-  return at > 0 || (at === 0 && !(before && min.startsWith(`${TEXTS_SINCE}-`)))
+  if (!isVersion(min)) return false
+  const order = compareCores(min, TEXTS_SINCE)
+  return order > 0 || (order === 0 && !min.includes('-'))
 }
 
 /** What Pandos would refuse of these fields in a plugin.json; empty when nothing, and when it has none of them. */

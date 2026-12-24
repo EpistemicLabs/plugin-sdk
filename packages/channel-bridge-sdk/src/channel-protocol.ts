@@ -1,5 +1,7 @@
 import { createHash } from 'crypto'
 import { z } from 'zod'
+import { CHANNEL_CAPABILITIES } from './channel-capabilities'
+import type { ChannelCapability } from './channel-capabilities'
 import type { LinkState } from './chats'
 import type { ThreadMessage, ThreadRef } from './threads'
 import { cursorSchema as cursor, MAX_CURSOR, providerIdSchema as providerId } from './wire-ids'
@@ -34,9 +36,6 @@ export const MAX_STATE_ENTRIES = 10_000
 /** The most one `state.set` takes. More than a read: a write that belongs together cannot be split (a phone's contacts are two entries each). */
 export const MAX_STATE_WRITE = 100_000
 
-/** The channel shapes a plugin's channel part can have (manifest v2 names the same). */
-export const CHANNEL_CAPABILITIES = ['threads', 'chats', 'device-link'] as const
-export type ChannelCapability = (typeof CHANNEL_CAPABILITIES)[number]
 const LINK_STATES = ['unlinked', 'linking', 'connecting', 'connected', 'logged_out', 'replaced'] as const satisfies readonly LinkState[]
 
 const MAX_NAME = 200
