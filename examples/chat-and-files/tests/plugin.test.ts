@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { manifestProblems } from '@pandos.ai/plugin-sdk/manifest'
 import { channelPartContract, startTestChannel, startTestTools, toolPartContract, type TestTools } from '@pandos.ai/plugin-sdk/testing'
+import { HotlineService } from '../src/service'
 import { startFakeService } from './fake-service'
 
 // The built package, each part in a process of its own as Pandos runs it, against a made-up service and a made-up Pandos.
@@ -68,13 +69,22 @@ describe('the tools', () => {
   })
 })
 
+it('gives up on a file the service stops sending', async () => {
+  const service = await startFakeService()
+  const { apiKey, service: address } = service.values
+  service.files.set('stuck', { name: 'a.txt', content: 'half' })
+  const { body } = await new HotlineService(address, apiKey, 200).file('stuck')
+  await expect(new Response(body).text()).rejects.toThrow()
+  await service.close()
+})
+
 describe('the channel', () => {
   it('sends for Pandos, and says what became of the message', async () => {
     const service = await startFakeService()
     const channel = await startTestChannel({ manifest, values: service.values })
-    expect(await channel.chats.send('kim', 'Hello')).toMatchObject({ outcome: 'sent', thread: { conversationId: 'kim', threadId: null }, address: 'kim' })
-    expect(await channel.chats.send('nobody', 'Hello')).toMatchObject({ outcome: 'not_sent', reason: 'not_on_channel' })
-    expect(await channel.chats.send('broken', 'Hello')).toEqual({ outcome: 'unknown' })
+    expect(await channel.chats.send('kim', 'Hello')).toMatchObject({ kind: 'sent', thread: { channelId: 'kim', threadTs: '' }, address: 'kim' })
+    expect(await channel.chats.send('nobody', 'Hello')).toMatchObject({ kind: 'failed', reason: 'not_on_channel' })
+    expect(await channel.chats.send('broken', 'Hello')).toMatchObject({ kind: 'failed', reason: 'outcome_unknown' })
     expect(await channel.chats.find('kim')).toEqual({ thread: { channelId: 'kim', threadTs: '' }, address: 'kim' })
     expect(await channel.chats.find('+49 170')).toBeNull()
     await channel.stop()

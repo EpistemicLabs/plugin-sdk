@@ -14,9 +14,10 @@ export interface HotlineMessage {
 export class Refused extends Error {}
 
 const TIMEOUT_MS = 15_000
+const FILE_TIMEOUT_MS = 5 * 60_000
 
 export class HotlineService {
-  constructor(private readonly address: string, private readonly apiKey: string) {}
+  constructor(private readonly address: string, private readonly apiKey: string, private readonly fileTimeoutMs = FILE_TIMEOUT_MS) {}
 
   async send(person: string, text: string): Promise<HotlineMessage> {
     return await (await this.ask(`/people/${encodeURIComponent(person)}/messages`, { text })).json() as HotlineMessage
@@ -33,8 +34,8 @@ export class HotlineService {
 
   /** A file someone sent: its name, and its content as it comes. */
   async file(id: string): Promise<{ name: string; body: ReadableStream<Uint8Array> }> {
-    // How long a large file takes is no failure: only the start of the answer is timed.
-    const response = await this.ask(`/files/${encodeURIComponent(id)}`)
+    // A large file takes longer than another answer, but not forever: `saveFile` waits for a service that stops sending.
+    const response = await this.ask(`/files/${encodeURIComponent(id)}`, null, AbortSignal.timeout(this.fileTimeoutMs))
     if (!response.body) throw new Error('the service sent no file')
     return { name: decodeURIComponent(response.headers.get('x-file-name') ?? id), body: response.body }
   }

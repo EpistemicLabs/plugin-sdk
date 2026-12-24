@@ -26,6 +26,8 @@ export async function startFakeService() {
       }
       if (kind === 'people') return answer(200, { known: name !== 'nobody' })
       const file = files.get(name)
+      // The rest of this one never comes.
+      if (kind === 'files' && name === 'stuck') return res.writeHead(200).write(file?.content ?? '')
       if (kind === 'files') return file ? res.writeHead(200, { 'x-file-name': encodeURIComponent(file.name) }).end(file.content) : answer(404, {})
       const [after, person] = [searchParams.get('after') ?? '', searchParams.get('person')]
       return answer(200, messages.filter((message) => message.id > after && (person === null || message.person === person)))
