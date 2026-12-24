@@ -45,7 +45,6 @@
     "dist/**/*.js",
     "dist/**/*.d.ts",
     "!dist/contract*",
-    "!dist/mail",
     "!dist/sdk-version.*",
     "README.md",
     "LICENSE"
