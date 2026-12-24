@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { PluginManifest } from './plugin-manifest'
-import { compareCores, isVersion } from './versions'
+import { knownFrom } from './versions'
 
 /**
  * What a plugin.json says about its channel for people and agents to read: where to link a device on the phone, what the
@@ -15,7 +15,7 @@ export const TEXT_LIMITS = { place: 120, notice: 300, description: 200 } as cons
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u
 
 /** Shown as it is: no markup, no link, one line. */
-const plainText = (max: number) => z.string().min(1).max(max).refine((text) => text === text.trim() && !UNSEEN.test(text), 'plain text in one line, with no space around it and no invisible characters')
+export const plainText = (max: number) => z.string().min(1).max(max).refine((text) => text === text.trim() && !UNSEEN.test(text), 'plain text in one line, with no space around it and no invisible characters')
 
 /** `auth.phone` of a device-link sign-in. */
 export const phoneTextsSchema = z.strictObject({
@@ -53,13 +53,6 @@ export const TEXTS_SINCE = '1.2.0'
 export function misplacedTexts({ engines, auth, grants, parts: { mcp, channel } }: Pick<PluginManifest, 'engines' | 'auth' | 'grants' | 'parts'>): Array<{ path: string[]; message: string }> {
   const found: Array<{ path: string[]; message: string }> = []
   if (channel?.chatTools && !(mcp && grants.includes('chats'))) found.push({ path: ['parts', 'channel', 'chatTools'], message: 'chat tools are of a plugin with a tool server (parts.mcp) and the chats grant' })
-  if (((auth?.method === 'device-link' && auth.phone) || channel?.description !== undefined || channel?.chatTools) && engines.sdk && !hasTexts(engines.sdk.min)) found.push({ path: ['engines', 'sdk'], message: `min is ${TEXTS_SINCE} or later for auth.phone, parts.channel.description and parts.channel.chatTools: an earlier SDK does not know them` })
+  if (((auth?.method === 'device-link' && auth.phone) || channel?.description !== undefined || channel?.chatTools) && engines.sdk && !knownFrom(TEXTS_SINCE, engines.sdk.min)) found.push({ path: ['engines', 'sdk'], message: `min is ${TEXTS_SINCE} or later for auth.phone, parts.channel.description and parts.channel.chatTools: an earlier SDK does not know them` })
   return found
-}
-
-/** Whether every SDK from `min` on knows these fields. */
-function hasTexts(min: string): boolean {
-  if (!isVersion(min)) return false
-  const order = compareCores(min, TEXTS_SINCE)
-  return order > 0 || (order === 0 && !min.includes('-'))
 }

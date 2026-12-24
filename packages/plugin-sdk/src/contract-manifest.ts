@@ -5,3 +5,4 @@ export { HOST_GRANTS, pluginIdSchema, readManifestV2, runsPerSignIn } from './pl
 export type { HostGrant, ManifestResult, PluginManifest } from './plugin-manifest'
 export { channelDescriptionSchema, chatToolsSchema, phoneTextsSchema } from './manifest-texts'
 export type { ChatToolNames, PhoneTexts } from './manifest-texts'
+export type { OAuthSignIn } from './oauth-sign-in'

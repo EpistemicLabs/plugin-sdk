@@ -3,11 +3,11 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { manifestProblems } from '../src/plugin-manifest'
-import { readManifestV2 } from '../src/contract-manifest'
+import { readManifestV2, runsPerSignIn } from '../src/contract-manifest'
 import { TEXT_LIMITS } from '../src/manifest-texts'
 import { channelPartContract, toolPartContract } from '../src/testing'
 import type { TestApi } from '../src/testing'
-import { changed, PHONE, REFUSED, TAKEN, withSdk } from './manifest-cases'
+import { changed, MANIFESTS, PHONE, rawManifest, REFUSED, TAKEN, withSdk } from './manifest-cases'
 
 const work = mkdtempSync(join(tmpdir(), 'manifest-'))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -48,6 +48,14 @@ describe('the check of a plugin.json', () => {
     expect(manifestProblems(changed('field-notes', 'engines.sdk', undefined))).toEqual(missing)
     const { sdk: _, ...engines } = changed('whatsapp', 'auth.phone', PHONE).engines as Record<string, unknown>
     expect(manifestProblems({ ...changed('whatsapp', 'auth.phone', PHONE), engines })).toEqual(missing)
+  })
+
+  it('runs a tool server once per sign-in when it gets something of one, a value or its access', () => {
+    const of = (name: (typeof MANIFESTS)[number]) => {
+      const read = readManifestV2(rawManifest(name))
+      return read.ok && runsPerSignIn(read.manifest)
+    }
+    expect(Object.fromEntries(MANIFESTS.map((name) => [name, of(name)]))).toEqual({ slack: true, whatsapp: false, 'field-notes': true, 'unit-converter': false, letters: true })
   })
 
   it('says of send tools beside chats only that the chats grant sends', () => {
