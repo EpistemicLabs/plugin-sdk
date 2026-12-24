@@ -157,8 +157,10 @@ export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, tim
       url: `${settings.url}${SESSION_FILES_PATH}?${new URLSearchParams({ name }).toString()}`,
       headers: { ...headers(caller, 'application/octet-stream'), ...(pass === null ? {} : { [FILE_PASS_HEADER]: pass }) },
     })
-    const stored = (rows.get(caller.assertion)?.last ?? Promise.resolve(null)).then((pass) => upload(request(pass), body, idleMs))
-    rows.set(caller.assertion, { last: stored.then(({ pass }) => pass), at: now })
+    const before = rows.get(caller.assertion)?.last ?? Promise.resolve(null)
+    const stored = before.then((pass) => upload(request(pass), body, idleMs))
+    // A body that cannot be read rejects before anything is sent: what it would have gone with is still good for the next file.
+    rows.set(caller.assertion, { last: stored.then(({ pass }) => pass, () => before), at: now })
     return stored.then(({ result }) => result)
   }
 

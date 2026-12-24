@@ -171,6 +171,16 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(await host.saveFile(caller, { name: 'two.txt', body: bodyOf('2') })).toMatchObject({ outcome: 'saved' })
       expect(pandos.files()).toEqual([{ name: 'two.txt', content: '2' }])
     })
+    tried('goes on with the next file after one whose body cannot be read', async (host, as, pandos) => {
+      const caller = as()
+      const taken = bodyOf('x')
+      taken.getReader()
+      for (const name of ['one.txt', 'three.txt']) {
+        await expect(host.saveFile(caller, { name: 'taken.txt', body: taken })).rejects.toThrow()
+        expect(await host.saveFile(caller, { name, body: bodyOf('1') })).toMatchObject({ outcome: 'saved' })
+      }
+      expect(pandos.files().map(({ name }) => name)).toEqual(['one.txt', 'three.txt'])
+    })
     tried('stores nothing more for a caller whose answer was made for another process', async (host, as, pandos) => {
       const caller = as()
       expect(await host.saveFile(caller, { name: 'one.txt', body: bodyOf('1') })).toMatchObject({ outcome: 'saved' })

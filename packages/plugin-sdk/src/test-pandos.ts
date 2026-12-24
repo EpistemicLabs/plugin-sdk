@@ -145,11 +145,12 @@ export async function startTestPandos({ grants, pluginKey, publicKey, audience, 
       return answer(status, body)
     }
     const file: FileOfCall<VerifiedCaller> = further ?? { of: caller }
+    const asked = url.searchParams.get('name') ?? ''
+    const { content, size } = await bodyOf(req, MAX_SESSION_FILE_BYTES)
+    // Made with the answer: the time for the next file does not run while this one comes.
     const pass = passes.after(file)
     if (pass) res.setHeader(FILE_PASS_HEADER, pass)
-    const asked = url.searchParams.get('name') ?? ''
     if (!asked.trim()) return refuse(req, res, NO_FILE_NAME)
-    const { content, size } = await bodyOf(req, MAX_SESSION_FILE_BYTES)
     if (size === 0) return refuse(req, res, EMPTY_FILE)
     if (size > MAX_SESSION_FILE_BYTES) return refuse(req, res, FILE_TOO_LARGE)
     const name = sanitizeFileName(asked)

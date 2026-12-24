@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 
 /** The most files one tool call stores. */
 export const MAX_FILES_PER_CALL = 25
-/** How long the next file may take to come. */
+/** How long the next file may take to come after the answer to the one before. */
 const PASS_MS = 2 * 60_000
 
 /** A file that was asked to be stored: whose call it is, and which file of it. */
@@ -24,7 +24,7 @@ export class FilePasses<Of> {
     return this.passes.size
   }
 
-  /** The pass for the file after this one, or null after the last. */
+  /** The pass for the file after this one, or null after the last. Made with the answer, since its time runs from here. */
   after({ of, nth = 1 }: FileOfCall<Of>, now: number = Date.now()): string | null {
     for (const [pass, { until }] of this.passes) if (until <= now) this.passes.delete(pass)
     if (nth >= MAX_FILES_PER_CALL) return null

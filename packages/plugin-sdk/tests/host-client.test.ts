@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { callerOf } from '../src/host-client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { callerOf, pandosHost } from '../src/host-client'
 import { startTestPandos } from '../src/test-pandos'
 import type { AccessToken } from '../src/access-token'
 import type { ChannelUnavailable } from '../src/unavailable'
@@ -24,6 +24,32 @@ hostClientCases({ describe, it, expect }, 'the Pandos of the test kit', async ()
     tokensAsked: () => asked,
     close: pandos.close,
   }
+})
+
+describe('the time between two files of one tool call', () => {
+  afterEach(() => { vi.useRealTimers() })
+  it('counts from the answer to the one before, however long that one took', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { publicKey, mint } = testCaller('notes')
+    const pandos = await startTestPandos({ grants: ['session-files'], pluginKey: 'a-key', publicKey, audience: 'notes' })
+    try {
+      const host = pandosHost({ url: pandos.url, pluginKey: 'a-key' })
+      const caller = { assertion: mint(), expiresAt: 0 }
+      const slow = new ReadableStream<Uint8Array>({
+        async pull(stream) {
+          stream.enqueue(Buffer.from('x'))
+          // Pandos has begun to read the file by then.
+          await new Promise((done) => setTimeout(done, 200))
+          vi.setSystemTime(Date.now() + 3 * 60_000)
+          stream.close()
+        },
+      }, { highWaterMark: 0 })
+      expect(await host.saveFile(caller, { name: 'slow.txt', body: slow })).toMatchObject({ outcome: 'saved' })
+      expect(await host.saveFile(caller, { name: 'next.txt', body: new Blob(['y']).stream() })).toMatchObject({ outcome: 'saved' })
+    } finally {
+      await pandos.close()
+    }
+  })
 })
 
 describe('the caller of a tool call', () => {
