@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const folder = resolve(process.argv[2] ?? join(ROOT, 'packages', 'channel-bridge-sdk'))
+const folder = resolve(process.argv[2] ?? join(ROOT, 'packages', 'plugin-sdk'))
 const approved = JSON.parse(readFileSync(join(ROOT, 'release', 'api.json'), 'utf8'))
 const { exports: entries } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))
 const problems = []

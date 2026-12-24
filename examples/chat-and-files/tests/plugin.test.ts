@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { manifestProblems } from '@engramprotocol/channel-bridge-sdk/manifest'
-import { channelPartContract, startTestChannel, startTestTools, toolPartContract, type TestTools } from '@engramprotocol/channel-bridge-sdk/testing'
+import { manifestProblems } from '@pandos.ai/plugin-sdk/manifest'
+import { channelPartContract, startTestChannel, startTestTools, toolPartContract, type TestTools } from '@pandos.ai/plugin-sdk/testing'
 import { startFakeService } from './fake-service'
 
 // The built package, each part in a process of its own as Pandos runs it, against a made-up service and a made-up Pandos.

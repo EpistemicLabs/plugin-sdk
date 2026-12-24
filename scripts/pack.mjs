@@ -41,7 +41,7 @@ mkdirSync(OUT)
 const work = mkdtempSync(join(tmpdir(), 'plugin-sdk-pack-'))
 const released = []
 try {
-  for (const folder of ['channel-bridge-sdk']) {
+  for (const folder of ['plugin-sdk']) {
     // The archive keeps the files' modes, and those come from the umask of whoever checked them out.
     const list = join(ROOT, 'release', `${folder}.files`)
     const allowed = existsSync(list) ? readFileSync(list, 'utf8').trim().split('\n') : []

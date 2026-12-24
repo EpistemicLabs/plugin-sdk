@@ -1,6 +1,6 @@
 // The tool server: what agents can do. Pandos runs it once per sign-in, for every session.
-import { sendTool } from '@engramprotocol/channel-bridge-sdk'
-import { runPluginTools } from '@engramprotocol/channel-bridge-sdk/tools'
+import { sendTool } from '@pandos.ai/plugin-sdk'
+import { runPluginTools } from '@pandos.ai/plugin-sdk/tools'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { id, version } from '../plugin.json'

@@ -1,6 +1,6 @@
 // The tool server. It writes to nobody itself: Pandos sends through the channel, links the chat to the task that wrote, and
 // keeps the files.
-import { callerOf, runPluginTools, type ChatAnswer, type HostCaller, type PandosHost } from '@engramprotocol/channel-bridge-sdk/tools'
+import { callerOf, runPluginTools, type ChatAnswer, type HostCaller, type PandosHost } from '@pandos.ai/plugin-sdk/tools'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { id, version } from '../plugin.json'

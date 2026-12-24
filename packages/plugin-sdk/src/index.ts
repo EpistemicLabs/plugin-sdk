@@ -1,4 +1,4 @@
-// A plugin's channel, and the tools that send messages (`@engramprotocol/channel-bridge-sdk`).
+// A plugin's channel, and the tools that send messages (`@pandos.ai/plugin-sdk`).
 export { defineThreadAdapter } from './threads'
 export type { SenderKind, ThreadAccount, ThreadAdapter, ThreadFile, ThreadListener, ThreadMessage, ThreadRead, ThreadRef } from './threads'
 export type { ChatAccount, ChatLink, ChatLookup, ChatSendFailure, ChatSendOutcome, LinkMethod, LinkState, LinkStatus } from './chats'

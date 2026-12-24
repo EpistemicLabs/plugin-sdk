@@ -1,4 +1,4 @@
-// Mail (`@engramprotocol/channel-bridge-sdk/mail`), for the channels built into Pandos. No plugin package can bring one yet,
+// Mail (`@pandos.ai/plugin-sdk/mail`), for the channels built into Pandos. No plugin package can bring one yet,
 // so the npm package has no such import.
 export type { Channel } from './address'
 export { domainOf, normalizeMailAddress } from './address'

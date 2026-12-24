@@ -1,4 +1,4 @@
-// A plugin's tool server (`@engramprotocol/channel-bridge-sdk/tools`). Apart from the rest, so a channel does not carry
+// A plugin's tool server (`@pandos.ai/plugin-sdk/tools`). Apart from the rest, so a channel does not carry
 // the MCP SDK in its bundle.
 export { runPluginTools, serveSharedPlugin } from './plugin-http'
 export type { PluginCaller, PluginHostSettings, PluginToolsOptions, SharedPluginOptions, SharedPluginServer } from './plugin-http'

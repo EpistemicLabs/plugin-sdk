@@ -1,10 +1,10 @@
-# @engramprotocol/channel-bridge-sdk
+# @pandos.ai/plugin-sdk
 
 What a Pandos plugin is built with: the server for its tools, the contract its channel implements, the check of its
 `plugin.json`, and a test kit that tries the built parts as Pandos runs them.
 
 ```
-npm install @engramprotocol/channel-bridge-sdk @modelcontextprotocol/sdk zod
+npm install @pandos.ai/plugin-sdk @modelcontextprotocol/sdk zod
 npm install --save-dev @types/node esbuild typescript vitest
 ```
 
@@ -12,10 +12,10 @@ Needs Node 22 or later. The package is CommonJS and loads with `import` and `req
 
 | Import | For |
 | --- | --- |
-| `@engramprotocol/channel-bridge-sdk` | a plugin's channel, and `sendTool` for tools that send messages |
-| `@engramprotocol/channel-bridge-sdk/tools` | a plugin's tool server, and what Pandos does for it: chats and files |
-| `@engramprotocol/channel-bridge-sdk/manifest` | the check of a `plugin.json` |
-| `@engramprotocol/channel-bridge-sdk/testing` | a plugin's tests |
+| `@pandos.ai/plugin-sdk` | a plugin's channel, and `sendTool` for tools that send messages |
+| `@pandos.ai/plugin-sdk/tools` | a plugin's tool server, and what Pandos does for it: chats and files |
+| `@pandos.ai/plugin-sdk/manifest` | the check of a `plugin.json` |
+| `@pandos.ai/plugin-sdk/testing` | a plugin's tests |
 
 Nothing else can be imported. [Changes](https://github.com/EpistemicLabs/plugin-sdk/blob/main/CHANGELOG.md) and
 [what stays compatible](https://github.com/EpistemicLabs/plugin-sdk/blob/main/COMPATIBILITY.md) are in the repository, with two complete
@@ -80,7 +80,7 @@ A made-up service where every person is one chat. Its channel brings messages in
 ### src/tools.ts: a chat tool and a file tool
 
 ```ts
-import { callerOf, runPluginTools } from '@engramprotocol/channel-bridge-sdk/tools'
+import { callerOf, runPluginTools } from '@pandos.ai/plugin-sdk/tools'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { id, version } from '../plugin.json'
@@ -129,7 +129,7 @@ void runPluginTools({
 
 ```ts
 import { setTimeout as wait } from 'node:timers/promises'
-import { defineThreadAdapter, runChannelPlugin, type ChatAccount, type ThreadMessage } from '@engramprotocol/channel-bridge-sdk'
+import { defineThreadAdapter, runChannelPlugin, type ChatAccount, type ThreadMessage } from '@pandos.ai/plugin-sdk'
 import { z } from 'zod'
 import { id, version } from '../plugin.json'
 
@@ -224,7 +224,7 @@ The tests start the built scripts, so build first. `startFakeService` stands for
 
 ```ts
 import { describe, expect, it } from 'vitest'
-import { channelPartContract, startTestChannel, startTestTools, toolPartContract } from '@engramprotocol/channel-bridge-sdk/testing'
+import { channelPartContract, startTestChannel, startTestTools, toolPartContract } from '@pandos.ai/plugin-sdk/testing'
 import { startFakeService } from './fake-service'
 
 const manifest = 'package/plugin.json'

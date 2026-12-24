@@ -5,7 +5,7 @@ A complete plugin with two parts, against a made-up service:
 - a **tool server** (`src/tools.ts`): agents post a note and read a thread
 - a **channel** (`src/channel.ts`): what people reply comes back to the task that wrote to them
 
-It is built with version 1.3.0 of the SDK; [its README](https://www.npmjs.com/package/@engramprotocol/channel-bridge-sdk) has every rule and function. Pandos lists reviewed plugins only: you load yours from its folder.
+It is built with version 1.3.0 of the SDK; [its README](https://www.npmjs.com/package/@pandos.ai/plugin-sdk) has every rule and function. Pandos lists reviewed plugins only: you load yours from its folder.
 
 ## Try it
 
@@ -130,7 +130,7 @@ For `chats` and `session-files`, `runPluginTools` hands `newServer` a client as 
 
 ## Test kit
 
-From `@engramprotocol/channel-bridge-sdk/testing`:
+From `@pandos.ai/plugin-sdk/testing`:
 
 | Function | Does |
 | --- | --- |

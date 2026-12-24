@@ -1,6 +1,6 @@
 // The channel: it brings what people write back to the task that wrote to them. Pandos runs one process for all sign-ins.
 import { setTimeout as wait } from 'node:timers/promises'
-import { defineThreadAdapter, runChannelPlugin, type ThreadMessage } from '@engramprotocol/channel-bridge-sdk'
+import { defineThreadAdapter, runChannelPlugin, type ThreadMessage } from '@pandos.ai/plugin-sdk'
 import { z } from 'zod'
 import { id, parts, version } from '../plugin.json'
 import { NotesService, type Note } from './service'

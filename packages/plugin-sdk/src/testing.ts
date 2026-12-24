@@ -1,4 +1,4 @@
-// A plugin's tests (`@engramprotocol/channel-bridge-sdk/testing`): its built parts, run as Pandos runs them.
+// A plugin's tests (`@pandos.ai/plugin-sdk/testing`): its built parts, run as Pandos runs them.
 export { channelPartContract, toolPartContract } from './part-contracts'
 export type { ChannelPartHarness, TestApi } from './part-contracts'
 export { memoryAccountState } from './memory-account-state'

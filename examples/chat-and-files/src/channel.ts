@@ -1,6 +1,6 @@
 // The channel: every message people write goes to Pandos, which wakes the task that holds the chat or puts it in the Inbox.
 import { setTimeout as wait } from 'node:timers/promises'
-import { defineThreadAdapter, runChannelPlugin, type ChatAccount, type ThreadMessage } from '@engramprotocol/channel-bridge-sdk'
+import { defineThreadAdapter, runChannelPlugin, type ChatAccount, type ThreadMessage } from '@pandos.ai/plugin-sdk'
 import { z } from 'zod'
 import { id, parts, version } from '../plugin.json'
 import { HotlineService, Refused, type HotlineMessage } from './service'

@@ -1,12 +1,12 @@
 # Releasing to npm
 
 A version on npm cannot be changed or used again. So the archive is reviewed first, and that archive is what is published:
-`release/release.json` holds its digests, `release/channel-bridge-sdk.files` every file in it, and `npm run pack` stops on any other.
+`release/release.json` holds its digests, `release/plugin-sdk.files` every file in it, and `npm run pack` stops on any other.
 `release/api.json` lists what a plugin can import; `npm test` stops when that changed.
 
 ## A new version
 
-1. Raise `version` in `packages/channel-bridge-sdk/package.json` and `SDK_VERSION` in its `src/sdk-version.ts`. Write the version into
+1. Raise `version` in `packages/plugin-sdk/package.json` and `SDK_VERSION` in its `src/sdk-version.ts`. Write the version into
    `CHANGELOG.md`. A new or missing export goes into `release/api.json`, by the rules of `COMPATIBILITY.md`.
 2. `npm test`, then `npm run build && node scripts/pack.mjs --update`. Read the diff of `release/` and commit it.
 3. `npm run pack && npm run check:install`.
@@ -42,7 +42,7 @@ A trusted publisher that is set up and not used expires after two days. So it is
 2. Set it up, logged in as an owner:
 
    ```
-   npm trust github @engramprotocol/channel-bridge-sdk --file release.yml --repo EpistemicLabs/plugin-sdk --env npm --allow-publish
+   npm trust github @pandos.ai/plugin-sdk --file release.yml --repo EpistemicLabs/plugin-sdk --env npm --allow-publish
    ```
 
 3. Run the `release` workflow within two days. It has to publish the new version: a run that finds the version on npm already publishes

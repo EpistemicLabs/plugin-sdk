@@ -5,6 +5,6 @@ import { join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc')
-const folder = join(ROOT, 'packages', 'channel-bridge-sdk')
+const folder = join(ROOT, 'packages', 'plugin-sdk')
 rmSync(join(folder, 'dist'), { recursive: true, force: true })
 execFileSync(process.execPath, [TSC, '-p', folder], { stdio: 'inherit' })

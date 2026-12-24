@@ -1,4 +1,4 @@
-// What Pandos itself needs of the contract: the bridge and the host (`@engramprotocol/channel-bridge-sdk/contract`). Not an
+// What Pandos itself needs of the contract: the bridge and the host (`@pandos.ai/plugin-sdk/contract`). Not an
 // import of the npm package: it changes with Pandos.
 export { helloProblem, PROTOCOL_VERSION, readResult, readSendOutcome, readThreadPage, startAfter, toThreadMessage, toThreadRef, toWireMessage, toWireThread } from './channel-protocol'
 export type { ExpectedPlugin, MethodResult, ParamsOf, RequestFrame, ResultOf, WireMessage } from './channel-protocol'

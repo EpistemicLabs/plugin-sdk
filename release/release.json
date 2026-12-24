@@ -1,13 +1,13 @@
 [
   {
-    "name": "@engramprotocol/channel-bridge-sdk",
+    "name": "@pandos.ai/plugin-sdk",
     "version": "1.3.0",
     "tag": "latest",
-    "file": "engramprotocol-channel-bridge-sdk-1.3.0.tgz",
+    "file": "pandos.ai-plugin-sdk-1.3.0.tgz",
     "files": 63,
-    "bytes": 57472,
-    "sha256": "3d6e022bd0e4f2959b18a0d6b4e6285044454a7174d4a899001d9f7ff58931fe",
-    "shasum": "71800f3b5664b7be45c5eeb3c193a510c5097ede",
-    "integrity": "sha512-lfA4LsBv4m27nPsCmfPnpPF/Ic5tl7vmCXuvC1e9glBy2z1tov1ZSyMMa2jDohCJiHaJ0QdJluHZbXob2GZlOw=="
+    "bytes": 64160,
+    "sha256": "c534cb8a7de930ed198af0acded10775882706a8a7ed804409ce19ee78b8e042",
+    "shasum": "9ba7514230fd2eac6c2832603437a33d0ae4c4f7",
+    "integrity": "sha512-hTw/sI2DqQy1Y8CTFu9KeWhwZttTOsTBneOBMlBIvmtvQ5dvkcUY7eVjo5A6Q1Bwn2GyvrADOb3s4DISlCXvvQ=="
   }
 ]

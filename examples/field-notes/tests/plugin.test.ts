@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { channelPartContract, sendOutcomeOf, startTestTools, toolPartContract, type TestTools } from '@engramprotocol/channel-bridge-sdk/testing'
+import { channelPartContract, sendOutcomeOf, startTestTools, toolPartContract, type TestTools } from '@pandos.ai/plugin-sdk/testing'
 import { startFakeService } from './fake-service'
 
 // The built package, each part in a process of its own as Pandos runs it, against a made-up service.

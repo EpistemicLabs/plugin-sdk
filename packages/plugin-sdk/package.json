@@ -1,12 +1,12 @@
 {
-  "name": "@engramprotocol/channel-bridge-sdk",
+  "name": "@pandos.ai/plugin-sdk",
   "version": "1.3.0",
   "description": "What a Pandos plugin is built with: its tool server, its channel, and a test kit",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/EpistemicLabs/plugin-sdk.git",
-    "directory": "packages/channel-bridge-sdk"
+    "directory": "packages/plugin-sdk"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

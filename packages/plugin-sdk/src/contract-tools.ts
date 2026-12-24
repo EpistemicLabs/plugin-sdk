@@ -1,4 +1,4 @@
-// What Pandos itself needs of the tool servers (`@engramprotocol/channel-bridge-sdk/contract/tools`): the endpoint, the caller
+// What Pandos itself needs of the tool servers (`@pandos.ai/plugin-sdk/contract/tools`): the endpoint, the caller
 // assertions, and the settings a process gets. Apart from contract.ts, so the bridge does not carry the MCP SDK.
 export { McpHttpEndpoint } from './http-endpoint'
 export type { McpHttpCaller, McpHttpEndpointOptions } from './http-endpoint'
