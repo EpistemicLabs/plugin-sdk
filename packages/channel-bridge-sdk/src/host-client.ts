@@ -162,9 +162,10 @@ async function upload(url: string, headers: Record<string, string>, body: Readab
     await source.cancel().catch(() => undefined)
   }
   idle()
+  const init: RequestInit & { duplex: 'half' } = { method: 'POST', headers, body: sent, duplex: 'half', redirect: 'error', signal: controller.signal }
   let response: Response
   try {
-    response = await fetch(url, { method: 'POST', headers, body: sent, duplex: 'half', redirect: 'error', signal: controller.signal })
+    response = await fetch(url, init)
   } catch {
     const timedOut = controller.signal.aborted
     await stop()
