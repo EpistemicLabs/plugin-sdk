@@ -10,8 +10,7 @@
   "./tools": {
     "values": ["callerOf", "pandosHost", "runPluginTools", "serveSharedPlugin"],
     "types": [
-      "AccessToken", "ChannelUnavailable", "ChatAnswer", "HostCaller", "McpHttpServer", "PandosHost", "PluginCaller", "PluginHostSettings", "PluginToolsOptions", "SaveFileResult", "SharedPluginOptions",
-      "SharedPluginServer"
+      "ChatAnswer", "HostCaller", "McpHttpServer", "PandosHost", "PluginCaller", "PluginHostSettings", "PluginToolsOptions", "SaveFileResult", "SharedPluginOptions", "SharedPluginServer"
     ]
   },
   "./manifest": {
