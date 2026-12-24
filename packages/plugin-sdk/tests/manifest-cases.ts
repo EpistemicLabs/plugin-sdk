@@ -52,7 +52,7 @@ export const TAKEN: ReadonlyArray<[what: string, manifest: Raw]> = [
   ['an OAuth sign-in without parameters of its own', ofSignIn('authorizeParams', undefined)],
   ['an OAuth sign-in that says how the user makes their client', ofSignIn('clientSteps', 'Under Clients, make one for a desktop app and download its JSON')],
   ['an OAuth sign-in at an address with a port', ofSignIn('tokenUrl', 'https://api.letters.example:8443/token')],
-  ...['1.4.1-beta.1', '1.10.0', '2.0.0'].map((min): [string, Raw] => [`an OAuth sign-in for the SDK from ${min} on`, withSdk(rawManifest('letters'), min)]),
+  ...['1.5.1-beta.1', '1.10.0', '2.0.0'].map((min): [string, Raw] => [`an OAuth sign-in for the SDK from ${min} on`, withSdk(rawManifest('letters'), min)]),
   ...['1.2.1-beta.1', '1.10.0', '2.0.0'].map((min): [string, Raw] => [`a description for the SDK from ${min} on`, withSdk(ofChannel('description', DESCRIPTION, 'field-notes'), min)]),
 ]
 
@@ -139,7 +139,7 @@ export const REFUSED: ReadonlyArray<[what: string, manifest: unknown, word: stri
     [`a channel description with the SDK ${min}`, withSdk(ofChannel('description', DESCRIPTION, 'field-notes'), min), 'engines.sdk'],
   ]),
   // An OAuth sign-in: the user reads who asks and where they are sent, and nobody but Pandos fills in the rest.
-  ...['1.2.0', '1.3.9', '1.4.0-beta.1'].map((min): [string, unknown, string] => [`an OAuth sign-in with the SDK ${min}`, withSdk(rawManifest('letters'), min), 'engines.sdk']),
+  ...['1.2.0', '1.4.9', '1.5.0-beta.1'].map((min): [string, unknown, string] => [`an OAuth sign-in with the SDK ${min}`, withSdk(rawManifest('letters'), min), 'engines.sdk']),
   ['an OAuth sign-in for tools without an SDK range', toolsOnly(changed('letters', 'engines.sdk', undefined)), 'engines.sdk'],
   ...['authorizeUrl', 'tokenUrl', 'account.url'].flatMap((key) => [
     'http://api.letters.example/token', 'ftp://api.letters.example/', 'api.letters.example', '', 'https://api.letters.example/token?client_id=x', 'https://api.letters.example/token#x', 'https://api.letters.example/token?',

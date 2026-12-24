@@ -374,7 +374,7 @@ What has to fit together:
   invisible characters or space around it.
 - **Grants** as in the table below. `chatTools` needs a tool server and the grant `chats`.
 - **`sendTools`** needs a channel with threads, and a tool server that runs once for each sign-in: one that gets a secret or setting in its `env`, or whose sign-in is `oauth2`.
-- **`engines.sdk.min`** is 1.2.0 or later when there is an `auth.phone`, a channel `description` or `chatTools`, and 1.4.0 or later for `oauth2`.
+- **`engines.sdk.min`** is 1.2.0 or later when there is an `auth.phone`, a channel `description` or `chatTools`, and 1.5.0 or later for `oauth2`.
 
 | Grant | Allows | For |
 | --- | --- | --- |

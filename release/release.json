@@ -1,13 +1,13 @@
 [
   {
     "name": "@pandos.ai/plugin-sdk",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "tag": "latest",
-    "file": "pandos.ai-plugin-sdk-1.4.0.tgz",
+    "file": "pandos.ai-plugin-sdk-1.5.0.tgz",
     "files": 69,
-    "bytes": 78093,
-    "sha256": "0f99056d4c508fdb6c6dae06b84dc2053df0602b9b3e559935bd6db27f29b5cc",
-    "shasum": "b884fb29c3d5b88a9c3f9cd160956e2b18b21429",
-    "integrity": "sha512-j1e/i8XzBAPvwOFPX/lR/LkLzCEoWQmrcASfeOGmXXFNC1ZQvYnSEbT0Fr+XoY7NPwRmxxPcAx+LymvVdABp4Q=="
+    "bytes": 78129,
+    "sha256": "a78779bc94777792856460f3e12900e3f5ad1d3414542e015f11a475f8169cb2",
+    "shasum": "bb393d6cf9fc007d66de23c4537a75e72628eb7f",
+    "integrity": "sha512-4ZF+gPxdeD1ma7TgpaqjY+xTvybkNez/jCWZVDQU7J/WBtAihLONkPQmwbmsQTIG7z0VXJrt4SiVc4su9fSdCw=="
   }
 ]

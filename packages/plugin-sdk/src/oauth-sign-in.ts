@@ -10,7 +10,7 @@ import { knownFrom } from './versions'
  */
 
 /** The version of the SDK this method came with. One before it refuses a plugin.json that has it, and so does its Pandos. */
-const OAUTH_SINCE = '1.4.0'
+const OAUTH_SINCE = '1.5.0'
 
 /** A name in the domain system: no IP address and no name of this computer, where Pandos would send secrets to whatever listens. */
 const isDomain = (host: string): boolean => /^([a-z0-9_-]+\.)+[a-z][a-z0-9-]*$/.test(host) && !host.endsWith('.localhost')

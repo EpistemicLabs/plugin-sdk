@@ -6,7 +6,7 @@
   "description": "A mailbox of a made-up service.",
   "engines": {
     "pandos": { "min": "0.32.0-alpha.1", "below": "1.0.0" },
-    "sdk": { "min": "1.4.0", "below": "2.0.0" },
+    "sdk": { "min": "1.5.0", "below": "2.0.0" },
     "node": { "min": "22.0.0", "below": "99.0.0" }
   },
   "platforms": "any",
