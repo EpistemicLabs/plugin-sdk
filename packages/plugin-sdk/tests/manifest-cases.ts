@@ -51,7 +51,7 @@ export const TAKEN: ReadonlyArray<[what: string, manifest: Raw]> = [
   ['an OAuth sign-in for tools alone', toolsOnly(rawManifest('letters'))],
   ['an OAuth sign-in without parameters of its own', ofSignIn('authorizeParams', undefined)],
   ['an OAuth sign-in that says how the user makes their client', ofSignIn('clientSteps', 'Under Clients, make one for a desktop app and download its JSON')],
-  ['an OAuth sign-in at an address with a port', ofSignIn('tokenUrl', 'https://localhost:8443/token')],
+  ['an OAuth sign-in at an address with a port', ofSignIn('tokenUrl', 'https://api.letters.example:8443/token')],
   ...['1.4.1-beta.1', '1.10.0', '2.0.0'].map((min): [string, Raw] => [`an OAuth sign-in for the SDK from ${min} on`, withSdk(rawManifest('letters'), min)]),
   ...['1.2.1-beta.1', '1.10.0', '2.0.0'].map((min): [string, Raw] => [`a description for the SDK from ${min} on`, withSdk(ofChannel('description', DESCRIPTION, 'field-notes'), min)]),
 ]
@@ -145,10 +145,12 @@ export const REFUSED: ReadonlyArray<[what: string, manifest: unknown, word: stri
     'http://api.letters.example/token', 'ftp://api.letters.example/', 'api.letters.example', '', 'https://api.letters.example/token?client_id=x', 'https://api.letters.example/token#x', 'https://api.letters.example/token?',
     'https://kim@api.letters.example/', 'https://kim:pw@api.letters.example/', 'https://lettérs.example/token', 'https://API.letters.example/token', 'https://api.letters.example\\@other.example/', ' https://api.letters.example/token', 'https://api.letters.example/a/../b',
     `https://api.letters.example/${'x'.repeat(500)}`,
+    'https://localhost/token', 'https://localhost:8443/token', 'https://localhost./token', 'https://pandos.localhost/token', 'https://127.0.0.1/token', 'https://10.0.0.7/token', 'https://192.168.1.1:8443/token', 'https://169.254.169.254/token',
+    'https://203.0.113.7/token', 'https://[::1]/token', 'https://[fd00::1]/token', 'https://router/token',
   ].map((url): [string, unknown, string] => [`${key} ${JSON.stringify(url.slice(0, 60))}`, ofSignIn(key, url), `auth.${key}`])),
   ...[
     'client_id', 'client_secret', 'redirect_uri', 'response_type', 'response_mode', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'code_verifier', 'code', 'grant_type', 'nonce',
-    'request', 'request_uri', 'resource', 'login_hint', 'Client_ID', 'STATE', 'constructor', 'with space', 'a&b', '',
+    'request', 'request_uri', 'resource', 'login_hint', 'authorization_details', 'user_scope', 'optional_scope', 'claims', 'audience', 'dpop_jkt', 'Client_ID', 'STATE', 'constructor', 'with space', 'a&b', '',
   ].map((name): [string, unknown, string] => [`the authorize parameter ${JSON.stringify(name)}`, ofSignIn('authorizeParams', { [name]: 'x' }), 'auth.authorizeParams']),
   ['an authorize parameter of two lines', ofSignIn('authorizeParams', { prompt: 'a\nb' }), 'auth.authorizeParams.prompt'],
   ...[[], ['two words'], [''], ['a', 'a'], ['"'], ['ä']].map((scopes): [string, unknown, string] => [`the scopes ${JSON.stringify(scopes)}`, ofSignIn('scopes', scopes), 'auth.scopes']),

@@ -10,19 +10,23 @@ import { knownFrom } from './versions'
  */
 
 /** The version of the SDK this method came with. One before it refuses a plugin.json that has it, and so does its Pandos. */
-export const OAUTH_SINCE = '1.4.0'
+const OAUTH_SINCE = '1.4.0'
 
+/** A name in the domain system: no IP address and no name of this computer, where Pandos would send secrets to whatever listens. */
+const isDomain = (host: string): boolean => /^([a-z0-9_-]+\.)+[a-z][a-z0-9-]*$/.test(host) && !host.endsWith('.localhost')
 /** As it is written is as it is called: no name or password, no query that could set what Pandos sets, no other spelling. */
 function isPlainAddress(text: string): boolean {
   const url = URL.canParse(text) ? new URL(text) : null
-  return url?.protocol === 'https:' && !url.username && !url.password && !/[?#]/.test(text) && (url.href === text || url.href === `${text}/`)
+  return url?.protocol === 'https:' && isDomain(url.hostname) && !url.username && !url.password && !/[?#]/.test(text) && (url.href === text || url.href === `${text}/`)
 }
-const addressSchema = z.string().max(500).refine(isPlainAddress, 'an https address in lower case, without a user name, a query or a fragment')
+const addressSchema = z.string().max(500).refine(isPlainAddress, 'an https address in lower case at a domain name, without a user name, a query or a fragment')
 
 /** What Pandos fills in itself, or what would stand in for it. */
 const RESERVED_PARAMS: ReadonlySet<string> = new Set([
   'client_id', 'client_secret', 'client_assertion', 'client_assertion_type', 'redirect_uri', 'response_type', 'response_mode', 'scope', 'state', 'nonce',
   'code', 'code_challenge', 'code_challenge_method', 'code_verifier', 'grant_type', 'request', 'request_uri', 'registration', 'resource', 'login_hint',
+  // More rights than `scopes` says, or a token for another use.
+  'authorization_details', 'user_scope', 'optional_scope', 'claims', 'audience', 'dpop_jkt',
 ])
 const paramSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/, 'letters, digits, _, . and -').refine((name) => !(name in {}) && !RESERVED_PARAMS.has(name.toLowerCase()), 'Pandos sets this one itself')
 
@@ -34,9 +38,9 @@ export const oauthSignInSchema = z.strictObject({
   authorizeUrl: addressSchema,
   /** Where Pandos gets and renews the tokens. */
   tokenUrl: addressSchema,
-  /** What the user is asked to allow, as the provider names it. All of it has to be granted. */
+  /** What the user is asked to allow, as the provider names it. A provider that lists fewer in its answer does not end the sign-in: Pandos tells the user, and what lacks is refused later. */
   scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/, 'a scope as the provider names it, without a space')).min(1).max(50).refine((scopes) => new Set(scopes).size === scopes.length, 'each scope once'),
-  /** What the provider's page needs beside the parameters of OAuth, such as Google's `access_type`. */
+  /** What the provider's page needs beside the parameters of OAuth, such as Google's `access_type`. Pandos shows them to the user. */
   authorizeParams: z.record(paramSchema, plainText(200)).default({}),
   /** How the user makes their own OAuth client at the provider. Pandos shows it where it asks for the client's JSON. */
   clientSteps: plainText(500).optional(),

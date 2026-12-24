@@ -337,9 +337,9 @@ installs by the same rules, and both contract tests check them. A field that is 
 | `auth` of the method `oauth2` | Rule |
 | --- | --- |
 | `provider` | who the user signs in with, at most 40, plain text. Pandos shows the domains of the addresses below beside it |
-| `authorizeUrl`, `tokenUrl` | where the user agrees, and where Pandos gets and renews tokens: https, in lower case, at most 500, without a user name, a query or a fragment |
-| `scopes` | 1 to 50, each once, as the provider names them. The user has to allow all of them |
-| `authorizeParams` | optional, by name: what the provider's page needs beside OAuth's own, such as `"access_type": "offline"`. What Pandos sets itself is refused: `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `response_type`, `login_hint` and the others of OAuth |
+| `authorizeUrl`, `tokenUrl` | where the user agrees, and where Pandos gets and renews tokens: https, in lower case, at most 500, at a domain name (no IP address, no `localhost`), without a user name, a query or a fragment |
+| `scopes` | 1 to 50, each once, as the provider names them. The user is asked for all of them. When the provider's answer lists fewer, Pandos tells the user and keeps the sign-in, since some name them another way: a call the sign-in is not allowed to make is refused by the provider |
+| `authorizeParams` | optional, by name: what the provider's page needs beside OAuth's own, such as `"access_type": "offline"`. What Pandos sets itself is refused: `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `response_type`, `login_hint` and the others of OAuth, and so is what asks for rights beside `scopes`: `authorization_details`, `claims`, `audience`, `user_scope`, `optional_scope`. Pandos shows the user what is left |
 | `clientSteps` | optional, at most 500, plain text: how the user makes their own OAuth client at the provider. Pandos shows it where it asks for the client's JSON |
 | `account` | `{ "url", "field" }`: asked once with the new token. `field` is the text at the top of the JSON it answers with that names the account, such as an address |
 
