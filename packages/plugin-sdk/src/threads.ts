@@ -71,7 +71,8 @@ export interface ThreadAccount {
   /**
    * Whose account this is, 1 to 500 characters and no secret: the same text after its tokens were replaced or the account
    * was added anew, and another one for any other user or workspace. Pandos only compares it, so that a sign-in that takes
-   * the place of another of the same account keeps its open threads. Left out, or not told, no thread moves.
+   * the place of another of the same account keeps its open threads. Left out, or not told, no thread moves. Asked more
+   * than once, and also before the connection stands or while it cannot: it must not depend on it.
    */
   identity?(): Promise<AccountIdentity>
 }

@@ -477,11 +477,16 @@ async identity() {
 - The text is the same for as long as it is the same account, whatever its tokens, and another one for any other user or workspace. Take the
   ids of your service, not a name or an address someone can change or take over, and never a token or a part of one. It has 1 to 500 characters;
   Pandos only compares it and shows it nowhere.
-- When it cannot be told now, answer `{ kind: 'unavailable', reason, retryable }`. With `retryable: true` the connection counts as failed, as when
-  `onConnected` rejects for another reason, and Pandos asks at the next one. Never guess: a wrong text gives one person's threads to another.
+- Pandos asks as soon as your plugin has the sign-in open, whether or not its connection stands, and again whenever it connects or another
+  sign-in is compared with it. So ask your service each time, with a request that needs no open connection, and not with what the connection told
+  you: a sign-in is often replaced because it cannot connect any more.
+- When it cannot be told now, answer `{ kind: 'unavailable', reason, retryable }`. Asked while it connects, `retryable: true` makes that connection
+  count as failed, as when `onConnected` rejects for another reason, and Pandos asks at the next one. Never guess: a wrong text gives one person's
+  threads to another.
 - A thread stays with the old sign-in while that is still on in the space, while another account of your channel there is the same one too or
   cannot say whose it is, while an answer another open task has not read is in the way, or when it was linked while its sign-in could not say
-  whose it is. Except for the last reason, it goes over at a later connection, once nothing is in the way. It is deleted 30 days after its sign-in went.
+  whose it is. Except for the last reason, it goes over once nothing is in the way: when the new sign-in connects next, or when the other account
+  says whose it is. It is deleted 30 days after its sign-in went.
 - The first text an account says holds for the threads it had before, too: a sign-in made with an older version of your plugin keeps them.
 - `identity` may be left out. Then no thread goes over: the old ones end with the sign-in they were made with. A Pandos without this never asks, and
   nothing goes over there either. A chat goes by the phone it is linked to (below) and needs none.

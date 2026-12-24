@@ -17,7 +17,7 @@ is published under the earlier name.
 - `startTestChannel` has `chats.send` and `chats.find`, for a channel with chats. `send` says what became of the message as the channel's own `send` does.
 - A channel can say whose account a sign-in is: `identity()` of a `ThreadAccount`. Pandos then hands the open threads of a sign-in that was
   replaced over to the new one of the same account. A thread stays where it is when that is not certain, or when an answer another open task has
-  not read would be lost. A channel without it runs as before, and a Pandos without it never asks, so nothing goes over there. `startTestChannel` has `identity()` too, and the
+  not read would be lost. It is asked before the connection stands too, and more than once, so it must not depend on it. A channel without it runs as before, and a Pandos without it never asks, so nothing goes over there. `startTestChannel` has `identity()` too, and the
   contract for channels checks that it stays the same after a restart.
 - A second example, `examples/chat-and-files`.
 - The README has every field and rule of a `plugin.json`.
