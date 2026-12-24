@@ -49,16 +49,16 @@ export type ChatToolNames = z.infer<typeof chatToolsSchema>
 /** The version of the SDK these fields came with. One before it refuses a plugin.json that has them, and so does its Pandos. */
 export const TEXTS_SINCE = '1.2.0'
 
-/** What of these fields does not fit the rest of the plugin.json; `path`: the field to change. */
+/** What of these fields does not fit the rest of the plugin.json; `path`: the field to change. A missing `engines.sdk` is told by the check of the channel, which needs it anyway. */
 export function misplacedTexts({ engines, auth, grants, parts: { mcp, channel } }: Pick<PluginManifest, 'engines' | 'auth' | 'grants' | 'parts'>): Array<{ path: string[]; message: string }> {
   const found: Array<{ path: string[]; message: string }> = []
   if (channel?.chatTools && !(mcp && grants.includes('chats'))) found.push({ path: ['parts', 'channel', 'chatTools'], message: 'chat tools are of a plugin with a tool server (parts.mcp) and the chats grant' })
-  if (((auth?.method === 'device-link' && auth.phone) || channel?.description !== undefined || channel?.chatTools) && !hasTexts(engines.sdk?.min)) found.push({ path: ['engines', 'sdk'], message: `min is ${TEXTS_SINCE} or later for auth.phone, parts.channel.description and parts.channel.chatTools: an earlier SDK does not know them` })
+  if (((auth?.method === 'device-link' && auth.phone) || channel?.description !== undefined || channel?.chatTools) && engines.sdk && !hasTexts(engines.sdk.min)) found.push({ path: ['engines', 'sdk'], message: `min is ${TEXTS_SINCE} or later for auth.phone, parts.channel.description and parts.channel.chatTools: an earlier SDK does not know them` })
   return found
 }
 
 /** Whether every SDK from `min` on knows these fields. */
-function hasTexts(min = ''): boolean {
+function hasTexts(min: string): boolean {
   if (!isVersion(min)) return false
   const order = compareCores(min, TEXTS_SINCE)
   return order > 0 || (order === 0 && !min.includes('-'))

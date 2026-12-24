@@ -28,7 +28,7 @@ describe('the check of a plugin.json', () => {
   it.each(TAKEN)('takes %s', async (_what, manifest) => {
     expect(manifestProblems(manifest)).toEqual([])
     expect(readManifestV2(manifest).ok).toBe(true)
-    expect(await contractSays('channel', manifest)).toBeNull()
+    for (const part of ['tools', 'channel'] as const) expect(await contractSays(part, manifest)).toBeNull()
   })
 
   it.each(REFUSED)('refuses %s', async (_what, manifest, word) => {
@@ -41,6 +41,28 @@ describe('the check of a plugin.json', () => {
   it('names the field each problem is about, and every problem', () => {
     const problems = manifestProblems({ ...changed('field-notes', 'grants', []), secrets: { apiKey: { label: 'API key' }, spare: { label: 'Spare' } } })
     expect(problems).toEqual(['grants: a channel needs task-replies', 'secrets.spare: no part uses it'])
+  })
+
+  it('says once what to do about a missing SDK range', () => {
+    const missing = ['engines.sdk: a plugin with a channel needs engines.sdk; use min 1.2.0, below 2.0.0']
+    expect(manifestProblems(changed('field-notes', 'engines.sdk', undefined))).toEqual(missing)
+    const { sdk: _, ...engines } = changed('whatsapp', 'auth.phone', PHONE).engines as Record<string, unknown>
+    expect(manifestProblems({ ...changed('whatsapp', 'auth.phone', PHONE), engines })).toEqual(missing)
+  })
+
+  it('says of send tools beside chats only that the chats grant sends', () => {
+    expect(manifestProblems(changed('whatsapp', 'parts.mcp.sendTools', ['post']))).toEqual(['parts.mcp.sendTools: a channel with chats sends through the chats grant, which links the chat itself'])
+  })
+
+  it.each([
+    ['a value of Pandos', changed('field-notes', 'settings.expiresAt', { type: 'text', label: 'Until' }), 'settings.expiresAt'],
+    ['a secret', changed('field-notes', 'settings.apiKey', { type: 'text', label: 'Key' }), 'settings.apiKey'],
+    ['something every object has, as a setting', changed('field-notes', 'settings.constructor', { type: 'text', label: 'x' }), 'settings.constructor'],
+    ['something every object has, as a server', changed('unit-converter', 'parts.mcp.serverName', 'constructor'), 'parts.mcp.serverName'],
+    ['something every object has, as a plugin', changed('unit-converter', 'id', 'constructor'), 'id'],
+    ['a variable of Pandos', changed('unit-converter', 'parts.mcp.env', { EML_PLUGIN_KEY: 'x' }), 'parts.mcp.env.EML_PLUGIN_KEY'],
+  ])('asks for another name where one is taken: %s', (_what, manifest, field) => {
+    expect(manifestProblems(manifest)).toEqual([expect.stringMatching(new RegExp(`^${field.replaceAll('.', '\\.')}: choose another name`))])
   })
 
   it('counts a text up to the limit of each', () => {

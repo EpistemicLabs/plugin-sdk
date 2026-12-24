@@ -23,10 +23,12 @@ export interface TestApi {
  */
 export function toolPartContract({ describe, it, expect }: TestApi, name: string, options: TestToolsOptions): void {
   describe(`Tool part contract: ${name}`, () => {
+    it('has a plugin.json Pandos takes', async () => {
+      expect(manifestProblems(JSON.parse(readFileSync(options.manifest, 'utf8')))).toEqual([])
+    })
+
     it('has the tools its manifest names', async () => {
-      const manifest: unknown = JSON.parse(readFileSync(options.manifest, 'utf8'))
-      expect(manifestProblems(manifest)).toEqual([])
-      const { parts } = manifest as { parts: { mcp: { sendTools?: string[] }; channel?: { chatTools?: Record<string, string> } } }
+      const { parts } = JSON.parse(readFileSync(options.manifest, 'utf8')) as { parts: { mcp: { sendTools?: string[] }; channel?: { chatTools?: Record<string, string> } } }
       const tools = await startTestTools(options)
       try {
         const names = await tools.list()

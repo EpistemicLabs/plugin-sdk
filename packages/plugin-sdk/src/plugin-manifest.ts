@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CHANNEL_CAPABILITIES } from './channel-capabilities'
-import { channelDescriptionSchema, chatToolsSchema, misplacedTexts, phoneTextsSchema } from './manifest-texts'
+import { channelDescriptionSchema, chatToolsSchema, misplacedTexts, phoneTextsSchema, TEXTS_SINCE } from './manifest-texts'
 import { compareCores, isVersion } from './versions'
 
 /**
@@ -25,6 +25,7 @@ export type HostGrant = (typeof HOST_GRANTS)[number]
 
 /** A name every object has (constructor) would be found in records that do not hold it. */
 const ownName = (name: string): boolean => !(name in {})
+const RESERVED = 'choose another name: this one is reserved'
 const once = (values: readonly unknown[]): boolean => new Set(values).size === values.length
 
 const versionSchema = z.string().max(100).refine(isVersion, 'a version such as 1.2.3 or 1.2.3-beta.1')
@@ -48,13 +49,13 @@ const HOST_KEYS: ReadonlySet<string> = new Set([
   'accessToken', 'refreshToken', 'expiresAt', 'tokenEndpoint', 'revocationEndpoint', 'clientId', 'clientSecret', 'resource',
   'type', 'accountId', 'space', 'spaces',
 ])
-const keySchema = z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/).refine(ownName, 'another name')
+const keySchema = z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/, 'letters and digits, starting with a small letter').refine(ownName, RESERVED)
 /** A file of the package: forward slashes, no step up, no hidden folder. */
 const entrySchema = z.string().max(200).regex(/^(?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)*[A-Za-z0-9_][A-Za-z0-9._-]*\.(?:js|cjs|mjs)$/, 'a script inside the package')
 
 /** The cockpit's own variables and placeholders are not a plugin's to set. */
 const envSchema = z.record(
-  z.string().regex(/^(?!EML_|COCKPIT_)[A-Za-z_][A-Za-z0-9_]{0,63}$/i),
+  z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'letters, digits and _, starting with no digit').refine((name) => !/^(?:EML_|COCKPIT_)/i.test(name), 'choose another name: EML_ and COCKPIT_ are for Pandos'),
   z.union([
     z.string().refine((text) => !text.includes('${'), 'no placeholders'),
     z.strictObject({ secret: keySchema }),
@@ -70,7 +71,7 @@ const settingSchema = z.discriminatedUnion('type', [
 
 const toolPartSchema = z.strictObject({
   entry: entrySchema,
-  serverName: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).refine(ownName, 'another name').optional(),
+  serverName: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).refine(ownName, RESERVED).optional(),
   env: envSchema.default({}),
   /** The tools that send a message: each answers with a send receipt, and one without is an unknown outcome. */
   sendTools: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(50).default([]),
@@ -92,7 +93,7 @@ const channelPartSchema = z.strictObject({
 
 const fieldsSchema = z.strictObject({
   manifestVersion: z.literal(2),
-  id: pluginIdSchema.refine(ownName, 'another id'),
+  id: pluginIdSchema.refine(ownName, RESERVED),
   version: versionSchema,
   name: nameSchema,
   description: z.string().max(400).default(''),
@@ -135,19 +136,21 @@ function contradictions(manifest: PluginManifest): Contradiction[] {
     if (!asks('task-replies')) refuse(['grants'], 'a channel needs task-replies')
     if (can('chats') && !asks('inbox')) refuse(['grants'], 'a channel with chats needs inbox')
     if (!auth) refuse(['auth'], 'a channel needs a sign-in')
-    if (!engines.sdk) refuse(['engines', 'sdk'], 'a channel names the sdk versions it is built for')
+    if (!engines.sdk) refuse(['engines', 'sdk'], `a plugin with a channel needs engines.sdk; use min ${TEXTS_SINCE}, below 2.0.0`)
   }
   if (can('device-link') !== (auth?.method === 'device-link')) refuse(['auth'], 'a device-link sign-in and the device-link capability come together')
   if (can('device-link') && !can('chats')) refuse(['parts', 'channel', 'capabilities'], 'a device-link channel has chats: only those can be linked to a phone')
   for (const grant of ['chats', 'inbox'] as const) if (asks(grant) && !can('chats')) refuse(['grants'], `${grant} is for a plugin whose channel has chats`)
   if (asks('task-replies') && !parts.channel) refuse(['grants'], 'task-replies is for a plugin with a channel')
-  if (parts.mcp?.sendTools.length && !(parts.channel && runsPerSignIn(manifest))) refuse(['parts', 'mcp', 'sendTools'], 'a receipt links replies only to a sign-in with a channel')
-  if (parts.mcp?.sendTools.length && can('chats')) refuse(['parts', 'mcp', 'sendTools'], 'a channel with chats sends through the chats grant, which links the chat itself')
+  if (parts.mcp?.sendTools.length) {
+    if (can('chats')) refuse(['parts', 'mcp', 'sendTools'], 'a channel with chats sends through the chats grant, which links the chat itself')
+    else if (!(parts.channel && runsPerSignIn(manifest))) refuse(['parts', 'mcp', 'sendTools'], 'a receipt links replies only to a sign-in with a channel')
+  }
   for (const { path, message } of misplacedTexts(manifest)) refuse(path, message)
   if (auth?.method === 'token' && !Object.values(secrets).some((secret) => !secret.optional)) refuse(['auth'], 'a token sign-in needs a secret')
   if (!auth && Object.keys({ ...secrets, ...settings }).length > 0) refuse(['auth'], 'secrets and settings are kept with a sign-in')
-  for (const [at, kept] of Object.entries({ secrets, settings })) for (const key of Object.keys(kept)) if (HOST_KEYS.has(key)) refuse([at, key], 'another name: Pandos keeps a value of its own under this one')
-  for (const key of Object.keys(settings)) if (Object.hasOwn(secrets, key)) refuse(['settings', key], 'a secret has this name')
+  for (const [at, kept] of Object.entries({ secrets, settings })) for (const key of Object.keys(kept)) if (HOST_KEYS.has(key)) refuse([at, key], 'choose another name: Pandos keeps a value of its own under this one')
+  for (const key of Object.keys(settings)) if (Object.hasOwn(secrets, key)) refuse(['settings', key], 'choose another name: a secret has this one')
 
   const used = new Set(parts.channel?.secrets)
   for (const key of used) if (!Object.hasOwn(secrets, key)) refuse(['parts', 'channel', 'secrets'], `${key} is not declared`)
@@ -166,7 +169,8 @@ export function runsPerSignIn(manifest: Pick<PluginManifest, 'parts'>): boolean 
   return Object.values(manifest.parts.mcp?.env ?? {}).some((value) => typeof value !== 'string')
 }
 
-const problemsOf = (error: z.ZodError): string[] => error.issues.map(({ path, message }) => `${path.join('.') || 'manifest'}: ${message}`)
+/** A name that may not be used is told by what is wrong with it, not only that it is. */
+const problemsOf = (error: z.ZodError): string[] => error.issues.map((issue) => `${issue.path.join('.') || 'manifest'}: ${issue.code === 'invalid_key' ? issue.issues[0].message : issue.message}`)
 
 export type ManifestResult = { ok: true; manifest: PluginManifest } | { ok: false; reason: string }
 
