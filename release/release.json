@@ -5,9 +5,9 @@
     "tag": "latest",
     "file": "pandos.ai-plugin-sdk-1.3.0.tgz",
     "files": 63,
-    "bytes": 64160,
-    "sha256": "c534cb8a7de930ed198af0acded10775882706a8a7ed804409ce19ee78b8e042",
-    "shasum": "9ba7514230fd2eac6c2832603437a33d0ae4c4f7",
-    "integrity": "sha512-hTw/sI2DqQy1Y8CTFu9KeWhwZttTOsTBneOBMlBIvmtvQ5dvkcUY7eVjo5A6Q1Bwn2GyvrADOb3s4DISlCXvvQ=="
+    "bytes": 68478,
+    "sha256": "4c0c5c8e2a99766312deda3b53dd8d98b2403c72e5a2e0fab5bdf54aafd67c57",
+    "shasum": "2a2f0e67f839a4dda0333afb27acdc832e3bc818",
+    "integrity": "sha512-3eppLdILcBOCkxRaM8v5XWErvnxCW3mRhP2MZNkRsMz4/vp58a2BRTCRwnlSuaubYLkMJ1TRzrY59BiY3CKRQA=="
   }
 ]
