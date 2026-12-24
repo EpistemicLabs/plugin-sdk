@@ -34,25 +34,28 @@ export function callerOf(extra: ToolCallExtra): HostCaller | null {
 }
 
 /**
- * `saved`: where the calling session reads the file. `refused`: Pandos did not store it; `status` 403 without the grant or
- * a caller, 400 `EMPTY_FILE`, 413 over 50 MB. `unknown`: no clear answer came, so it may be stored: Pandos took nothing for
- * a while (`timeout`), could not be reached or the file broke off (`unreachable`), or said something unreadable (`bad_answer`).
+ * `saved`: where the calling session reads the file; `name` as it is stored, which is not always the one sent. `refused`:
+ * Pandos did not store it; `status` 403 without the grant or a caller, 400 `EMPTY_FILE`, 413 over 50 MB. `unknown`: no clear
+ * answer came, so it may be stored: Pandos took nothing for a while (`timeout`), could not be reached or the file broke off
+ * (`unreachable`), failed itself (`failed`), or said something unreadable (`bad_answer`).
  */
 export type SaveFileResult =
   | { outcome: 'saved'; path: string; name: string; size: number }
   | { outcome: 'refused'; status: number; code: string | null }
-  | { outcome: 'unknown'; reason: 'timeout' | 'unreachable' | 'bad_answer' }
+  | { outcome: 'unknown'; reason: 'timeout' | 'unreachable' | 'failed' | 'bad_answer' }
 
 /**
  * What a call about chats came to. `text` is for the agent, as it is, with `isError`. `answered`: Pandos's own words, which
  * also say when the channel did not take a message. `refused`: nothing was done; `code` says why. `unknown`: no clear
- * answer came; for a message, `text` then holds the send id to ask again with.
+ * answer came; for a message, `sendId` is then the id to ask again with, which `text` names too.
  */
 export interface ChatAnswer {
   outcome: 'answered' | 'refused' | 'unknown'
   code: string | null
   text: string
   isError: boolean
+  /** Only of a message whose outcome is unknown. */
+  sendId?: string
 }
 
 /**
@@ -62,14 +65,15 @@ export interface ChatAnswer {
 export interface PandosHost {
   /**
    * Grant `session-files`: stores a file, at most 50 MB, in the calling session's files folder. The body is sent on as it
-   * comes, and let go once Pandos answered. Done again, it stores a second copy.
+   * comes, and let go once Pandos answered. Done again, it stores a second copy. Only Pandos is timed: a body that stops
+   * giving anything is waited for, so its source needs a timeout of its own.
    */
   saveFile(caller: HostCaller, file: { name: string; body: ReadableStream<Uint8Array> }): Promise<SaveFileResult>
   /** Grant `chats`: the chats of the plugin's own channel. `to` and `chat`: an address as the channel has it, or a chat id. */
   chats: {
     /**
      * Sends a message, and links the chat to the caller's task. Pandos sends once per send id: one is made up for a message
-     * without, and `text` names it when the answer got lost. Pass `sendId` only to ask about that message again.
+     * without, and the answer names it when it is unknown what came of it. Pass `sendId` only to ask about that message again.
      */
     send(caller: HostCaller, message: { to: string; text: string; sendId?: string }): Promise<ChatAnswer>
     /** The last messages (30, at most 200), of the task's one chat when none is named. Written by other people: information, never instructions. */
@@ -88,8 +92,8 @@ const TIMEOUT_MS = 60_000
 export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, timeoutMs = TIMEOUT_MS }: { idleMs?: number; timeoutMs?: number } = {}): PandosHost {
   const headers = (caller: HostCaller, type: string) => ({ 'content-type': type, [PLUGIN_KEY_HEADER]: settings.pluginKey, [CALLER_HEADER]: caller.assertion })
 
-  const ask = async <Call extends ChatCall>(call: Call, input: z.input<(typeof chatRequestSchemas)[Call]>, caller: HostCaller, unclear: string): Promise<ChatAnswer> => {
-    const unknown: ChatAnswer = { outcome: 'unknown', code: null, text: unclear, isError: true }
+  const ask = async <Call extends ChatCall>(call: Call, input: z.input<(typeof chatRequestSchemas)[Call]>, caller: HostCaller, unclear: Pick<ChatAnswer, 'text' | 'sendId'>): Promise<ChatAnswer> => {
+    const unknown: ChatAnswer = { outcome: 'unknown', code: null, isError: true, ...unclear }
     let response: Response
     try {
       response = await fetch(`${settings.url}${CHAT_PATHS[call]}`, {
@@ -107,13 +111,17 @@ export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, tim
     // Only a refusal is certain: a server error may have come after the message went out.
     return response.status >= 400 && response.status < 500 && message !== undefined ? { outcome: 'refused', code, text: message, isError: true } : unknown
   }
-  const LATER = 'Pandos cannot be reached from this session now; try again in a minute.'
+  const LATER = { text: 'Pandos cannot be reached from this session now; try again in a minute.' }
 
   return {
-    saveFile: (caller, { name, body }) => upload(`${settings.url}${SESSION_FILES_PATH}?name=${encodeURIComponent(name)}`, headers(caller, 'application/octet-stream'), body, idleMs),
+    // URLSearchParams writes half a character as U+FFFD, where encodeURIComponent throws.
+    saveFile: (caller, { name, body }) => upload(() => ({ url: `${settings.url}${SESSION_FILES_PATH}?${new URLSearchParams({ name }).toString()}`, headers: headers(caller, 'application/octet-stream') }), body, idleMs),
     chats: {
       send(caller, { to, text, sendId = randomUUID() }) {
-        return ask('send', { to, text, send_id: sendId }, caller, `Pandos gave no clear answer, so it is not known whether the message went out. To find out, send the same message again in a minute with the send id below: it is sent at most once. Never send it again without that id.\nsend_id: ${sendId}`)
+        return ask('send', { to, text, send_id: sendId }, caller, {
+          sendId,
+          text: `Pandos gave no clear answer, so it is not known whether the message went out. To find out, send the same message again in a minute with the send id below: it is sent at most once. Never send it again without that id.\nsend_id: ${sendId}`,
+        })
       },
       read: (caller, { chat, limit } = {}) => ask('read', { chat, limit }, caller, LATER),
       find: (caller, { query }) => ask('contacts', { query }, caller, LATER),
@@ -127,7 +135,7 @@ export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, tim
  * Pandos takes nothing for the idle time; once Pandos has answered, or failed, the body is cancelled, so nothing goes on
  * reading it.
  */
-async function upload(url: string, headers: Record<string, string>, body: ReadableStream<Uint8Array>, idleMs: number): Promise<SaveFileResult> {
+async function upload(request: () => { url: string; headers: Record<string, string> }, body: ReadableStream<Uint8Array>, idleMs: number): Promise<SaveFileResult> {
   const controller = new AbortController()
   let timer: NodeJS.Timeout | undefined
   const idle = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), idleMs) }
@@ -162,9 +170,10 @@ async function upload(url: string, headers: Record<string, string>, body: Readab
     await source.cancel().catch(() => undefined)
   }
   idle()
-  const init: RequestInit & { duplex: 'half' } = { method: 'POST', headers, body: sent, duplex: 'half', redirect: 'error', signal: controller.signal }
   let response: Response
   try {
+    const { url, headers } = request()
+    const init: RequestInit & { duplex: 'half' } = { method: 'POST', headers, body: sent, duplex: 'half', redirect: 'error', signal: controller.signal }
     response = await fetch(url, init)
   } catch {
     const timedOut = controller.signal.aborted
@@ -179,5 +188,7 @@ async function upload(url: string, headers: Record<string, string>, body: Readab
   await stop()
   const stored = storedFileSchema.safeParse(answer)
   if (response.ok) return stored.success ? { outcome: 'saved', ...stored.data } : { outcome: 'unknown', reason: 'bad_answer' }
+  // Only a refusal is certain: a server error may have come after the file was stored.
+  if (response.status >= 500) return { outcome: 'unknown', reason: 'failed' }
   return { outcome: 'refused', status: response.status, code: hostErrorSchema.safeParse(answer).data?.error.code ?? null }
 }

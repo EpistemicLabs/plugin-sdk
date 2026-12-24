@@ -13,8 +13,8 @@ export interface PandosUnderTest {
   keys: { granted: string; bare: string }
   /** Whoever calls, named anew for each request; `expired`: more than a minute ago. */
   caller(expired?: boolean): string
-  /** The content of each file it stored. */
-  files(): string[]
+  /** Each file it stored, under the name it gave it. */
+  files(): { name: string; content: string }[]
   /** Each message that went out. */
   sent(): { to: string; text: string }[]
   close(): Promise<void>
@@ -70,6 +70,16 @@ function endless(chunkBytes: number, chunks = Infinity) {
   return { body, letGo: () => gone }
 }
 
+/** Names as a provider may give them, and what Pandos stores the file under. */
+const FILE_NAMES: ReadonlyArray<readonly [string, string]> = [
+  ['party \ud83d', 'party \ufffd'],
+  ['party \ud83c\udf89.png', 'party \ud83c\udf89.png'],
+  ['../../etc/passwd', 'passwd'], ['C:\\Users\\kim\\plan.pdf', 'plan.pdf'],
+  ['.env', 'env'], ['..', 'file'], ['notes/', 'file'],
+  ['two\nlines\u0000.txt', 'twolines.txt'], ['what? "a|b": <c>*.md', 'what_ _a_b__ _c__.md'], [' plan.txt ', 'plan.txt'],
+  [`${'ä'.repeat(200)}.pdf`, `${'ä'.repeat(125)}.pdf`], [`${'x'.repeat(300)}.${'y'.repeat(20)}`, 'x'.repeat(255)],
+]
+
 const LATER = 'Pandos cannot be reached from this session now; try again in a minute.'
 
 export function hostClientCases(test: TestApi, name: string, make: () => Promise<PandosUnderTest>): void {
@@ -96,7 +106,12 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
     tried('stores a file for the caller', async (host, as, pandos) => {
       const saved = await host.saveFile(as(), { name: 'a plan & more.txt', body: bodyOf('one ', 'two') })
       expect(saved).toEqual({ outcome: 'saved', path: expect.stringContaining('a plan & more.txt') as string, name: 'a plan & more.txt', size: 7 })
-      expect(pandos.files()).toEqual(['one two'])
+      expect(pandos.files()).toEqual([{ name: 'a plan & more.txt', content: 'one two' }])
+    })
+
+    for (const [name, stored] of FILE_NAMES) tried(`stores a file sent as ${JSON.stringify(name.length > 60 ? `${name.slice(0, 20)}…${name.slice(-8)}` : name)} under a name a folder can hold`, async (host, as, pandos) => {
+      expect(await host.saveFile(as(), { name, body: bodyOf('x') })).toEqual({ outcome: 'saved', path: expect.stringMatching(/^\//) as string, name: stored, size: 1 })
+      expect(pandos.files()).toEqual([{ name: stored, content: 'x' }])
     })
 
     tried('sends, reads, finds and links', async ({ chats }, as, pandos) => {
@@ -150,7 +165,7 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
     })
 
     const unknown = (reason: string) => ({ outcome: 'unknown', reason })
-    const lostSend = { outcome: 'unknown', code: null, isError: true, text: expect.stringMatching(/not known whether the message went out[^]*\nsend_id: \S+$/) as string }
+    const lostSend = { outcome: 'unknown', code: null, isError: true, sendId: expect.stringMatching(/^\S+$/) as string, text: expect.stringMatching(/not known whether the message went out[^]*\nsend_id: \S+$/) as string }
     const lostRead = { outcome: 'unknown', code: null, isError: true, text: LATER }
     broken('gives up on a Pandos that takes nothing', 'stalls', async (host, as) => {
       const { body, letGo } = endless(1 << 20)
@@ -166,9 +181,9 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(middle.seen()).toBe(2)
       expect([pandos.files(), pandos.sent()]).toEqual([[], []])
     })
-    broken('takes a failure of Pandos for no refusal of a message', 'fails', async (host, as) => {
-      expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf('x') })).toEqual({ outcome: 'refused', status: 500, code: 'INTERNAL' })
-      expect(await host.chats.send(as(), { to: '+49170', text: 'Hello', sendId: 'mine' })).toEqual({ ...lostSend, text: expect.stringMatching(/\nsend_id: mine$/) as string })
+    broken('takes a failure of Pandos for no refusal', 'fails', async (host, as) => {
+      expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf('x') })).toEqual(unknown('failed'))
+      expect(await host.chats.send(as(), { to: '+49170', text: 'Hello', sendId: 'mine' })).toEqual({ ...lostSend, sendId: 'mine', text: expect.stringMatching(/\nsend_id: mine$/) as string })
       expect(await host.chats.find(as(), { query: 'Kim' })).toEqual(lostRead)
     })
     broken('takes an answer it cannot read for none', 'mumbles', async (host, as) => {
@@ -181,9 +196,16 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(lost).toEqual(lostSend)
       expect(middle.seen()).toBe(1)
       middle.heal()
-      const sendId = /\nsend_id: (\S+)$/.exec(lost.text)?.[1]
-      expect(await host.chats.send(as(), { to: '+49170', text: 'Hello', sendId })).toMatchObject({ outcome: 'answered' })
+      expect(lost.text.endsWith(`\nsend_id: ${lost.sendId}`)).toBe(true)
+      expect(await host.chats.send(as(), { to: '+49170', text: 'Hello', sendId: lost.sendId })).toMatchObject({ outcome: 'answered' })
       expect(pandos.sent()).toEqual([{ to: '+49170', text: 'Hello' }])
+    })
+    it('lets the source go and says so when the request cannot be made', async () => {
+      for (const [url, assertion] of [['no address', 'x'], ['http://127.0.0.1:9', 'two\nlines']]) {
+        const { body, letGo } = endless(1000)
+        expect(await pandosHost({ url, pluginKey: 'x' }).saveFile({ assertion, expiresAt: 0 }, { name: 'a \ud83d', body })).toEqual(unknown('unreachable'))
+        expect(letGo()).toBe(true)
+      }
     })
     it('says so when nothing answers there', async () => {
       const nobody = pandosHost({ url: 'http://127.0.0.1:9', pluginKey: 'x' })

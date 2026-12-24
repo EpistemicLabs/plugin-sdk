@@ -9,7 +9,7 @@ hostClientCases({ describe, it, expect }, 'the Pandos of the test kit', async ()
   const pandos = await startTestPandos({ grants: ['chats', 'session-files'], pluginKey: 'a-key', publicKey, audience: 'notes' })
   return {
     url: pandos.url, keys: { granted: 'a-key', bare: 'b-key' }, caller: mint,
-    files: () => pandos.files.map(({ content }) => Buffer.from(content).toString()),
+    files: () => pandos.files.map(({ name, content }) => ({ name, content: Buffer.from(content).toString() })),
     sent: () => pandos.calls.flatMap((call) => (call.call === 'send' && call.sent ? [{ to: call.to, text: call.text }] : [])),
     close: pandos.close,
   }

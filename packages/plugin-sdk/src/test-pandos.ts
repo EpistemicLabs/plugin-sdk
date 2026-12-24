@@ -2,7 +2,10 @@ import { createServer } from 'http'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { AddressInfo } from 'net'
 import { CALLER_HEADER, verifyCaller } from './caller-assertion'
-import { CHAT_PATHS, chatRequestSchemas, EMPTY_FILE, FILE_TOO_LARGE, invalidInput, MAX_SESSION_FILE_BYTES, NO_FILE_NAME, NOT_ALLOWED, PLUGIN_KEY_HEADER, SESSION_FILES_PATH, USED_BEFORE } from './host-calls'
+import {
+  CHAT_PATHS, chatRequestSchemas, DIFFERENT_MESSAGE, EMPTY_FILE, FILE_TOO_LARGE, invalidInput, MAX_SESSION_FILE_BYTES, NO_FILE_NAME, NOT_ALLOWED, PLUGIN_KEY_HEADER, sanitizeFileName,
+  SESSION_FILES_PATH, USED_BEFORE,
+} from './host-calls'
 import type { ChatCall } from './host-calls'
 
 /** A call about chats as Pandos got it. `sendId` and `sent` of a message: Pandos sends one once per id. */
@@ -17,7 +20,7 @@ export type TestPandosFault = 'refused' | 'reused' | 'expired' | 'lost'
 
 /** The Pandos a tool server under test calls back, made up. It checks each call as Pandos does. */
 export interface TestPandos {
-  /** The files it stored, in order. */
+  /** The files it stored, in order; `name` as Pandos stores it, which is not always the one sent. */
   readonly files: readonly { name: string; content: Uint8Array }[]
   /** The calls about chats it took, in order. */
   readonly calls: readonly TestChatCall[]
@@ -36,7 +39,6 @@ export interface TestPandosOptions {
 }
 
 const CALLS = Object.keys(CHAT_PATHS) as ChatCall[]
-const DIFFERENT = { isError: true, text: 'This send_id belongs to a different message: nothing was sent. Send the new message without send_id.' }
 
 /** Reads a request to its end, also past what is kept: refused before, a client would see a broken connection instead of the answer. */
 async function bodyOf(req: IncomingMessage, most: number): Promise<{ content: Buffer; size: number }> {
@@ -79,7 +81,7 @@ export async function startTestPandos({ grants, pluginKey, publicKey, audience }
     const message = JSON.stringify([to, text])
     const before = messages.get(sendId)
     calls.push({ call: 'send', to, text, sendId, sent: before === undefined && !answers.send.isError })
-    if (before !== undefined && before !== message) return { status: 200, body: DIFFERENT }
+    if (before !== undefined && before !== message) return { status: 200, body: { isError: true, text: DIFFERENT_MESSAGE } }
     if (!answers.send.isError) messages.set(sendId, message)
     return said('send')
   }
@@ -102,11 +104,12 @@ export async function startTestPandos({ grants, pluginKey, publicKey, audience }
       const { status, body } = chat(call, JSON.parse(content.toString('utf8') || '{}'))
       return answer(status, body)
     }
-    const name = url.searchParams.get('name') ?? ''
-    if (!name.trim()) return refuse(req, res, NO_FILE_NAME)
+    const asked = url.searchParams.get('name') ?? ''
+    if (!asked.trim()) return refuse(req, res, NO_FILE_NAME)
     const { content, size } = await bodyOf(req, MAX_SESSION_FILE_BYTES)
     if (size === 0) return refuse(req, res, EMPTY_FILE)
     if (size > MAX_SESSION_FILE_BYTES) return refuse(req, res, FILE_TOO_LARGE)
+    const name = sanitizeFileName(asked)
     files.push({ name, content })
     return answer(200, { path: `/made-up/session-files/${files.length}/${name}`, name, size })
   }
