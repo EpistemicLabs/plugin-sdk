@@ -101,7 +101,7 @@ a `plugin.json` that has them. For example, in a plugin that links a phone and h
 | --- | --- |
 | `task-replies` | bring replies to the task that wrote. Every channel needs it |
 | `inbox` | put messages no task waits for into the user's Inbox (a channel with chats) |
-| `chats` | send, read and link chats through Pandos (a channel with chats) |
+| `chats` | send messages and files, read and link chats, and join groups by invitation, through Pandos (a channel with chats) |
 | `session-files` | save files into the folder of the session that calls a tool. It gives no way to read any |
 
 For `chats` and `session-files`, `runPluginTools` hands `newServer` a client as its second argument (`PandosHost`). The example

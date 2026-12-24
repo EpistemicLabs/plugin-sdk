@@ -188,6 +188,8 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(await host.chats.sendFile(as(), { to: '+49170', file: { ...PLAN, data: new Uint8Array(most) } })).toMatchObject({ outcome: 'answered', isError: false })
       for (const size of [most + 1, 2 * most]) expect(await host.chats.sendFile(as(), { to: '+49170', file: { ...PLAN, data: new Uint8Array(size) } })).toEqual({ outcome: 'refused', code: 'FILE_TOO_LARGE', text: 'A file in a chat can be at most 10 MB.', isError: true })
       expect(pandos.sentFiles()).toHaveLength(1)
+      // Any other call that large is one that does not fit.
+      expect(await host.chats.joinGroup(as(), { invite: 'x'.repeat(2 * most) })).toMatchObject({ outcome: 'refused', code: 'INVALID_INPUT', isError: true })
     })
     tried('stores no empty file, and none over 50 MB', async (host, as, pandos) => {
       expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf() })).toEqual({ outcome: 'refused', status: 400, code: 'EMPTY_FILE' })

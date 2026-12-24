@@ -116,8 +116,9 @@ export async function startTestPandos({ grants, pluginKey, publicKey, audience }
 
     if (call) {
       const { content, size } = await bodyOf(req, MAX_CHAT_FILE_BODY_BYTES)
-      if (size > MAX_CHAT_FILE_BODY_BYTES) return refuse(req, res, CHAT_FILE_TOO_LARGE)
-      const { status, body } = chat(call, JSON.parse(content.toString('utf8') || '{}'))
+      const isTooLarge = size > MAX_CHAT_FILE_BODY_BYTES
+      if (isTooLarge && call === 'sendFile') return refuse(req, res, CHAT_FILE_TOO_LARGE)
+      const { status, body } = chat(call, isTooLarge ? null : JSON.parse(content.toString('utf8') || '{}'))
       return answer(status, body)
     }
     const asked = url.searchParams.get('name') ?? ''

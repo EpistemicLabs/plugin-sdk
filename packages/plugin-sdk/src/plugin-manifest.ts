@@ -16,7 +16,7 @@ import { compareCores, isVersion } from './versions'
  * What Pandos can let a plugin do. A new one is added here with the route or rule that checks it, never for one plugin.
  *
  *   session-files  store a file in the calling session's files folder
- *   chats          send, read and find chats of its own channel for the calling session
+ *   chats          send texts and files, read and find chats, and join groups of its own channel for the calling session
  *   task-replies   have replies to what it sent for a task reach that task and wake it
  *   inbox          hand messages no task holds to the user's Inbox
  */

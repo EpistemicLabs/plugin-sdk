@@ -19,7 +19,8 @@ Additions for channels with chats. A plugin built with 1.3.0 runs as before, and
 - `accepts` of what `createThreads` gets: which of these the Pandos it runs in takes. An older one names none.
 - `chats.sendFile` and `chats.joinGroup` of the `PandosHost`. A Pandos from before them is answered for with the code `NOT_SUPPORTED`: nothing was done.
 - `MAX_FILE_BYTES`, the largest file that comes with a message or goes out to a chat: 10 MB.
-- `startTestChannel` has `changes`, `chats.sendFile` and `chats.joinGroup`, says in `chats.find` whether a chat is a group, and takes `accepts` to play an older Pandos.
+- `startTestChannel` has `changes`, `chats.sendFile` and `chats.joinGroup`, says in `chats.find` whether a chat is a group, and takes `accepts` to play an older Pandos:
+  one that refuses a file that is no image, takes the message of a group for one of a direct chat, and gets no changes.
   `pandos` of `startTestTools` takes files and invitations, and plays an older Pandos for the next call with `next('older')`.
 
 **Look at your code where**

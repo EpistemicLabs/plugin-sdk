@@ -4,7 +4,7 @@ import { readFileSync } from 'fs'
 import type { Duplex } from 'stream'
 import { helloProblem, PROTOCOL_VERSION, readFileSendOutcome, readGroupJoin, readSendOutcome, readThreadPage, startAfter, toChatSendOutcome, toMessageChange, toThreadMessage, toThreadRef, toWireThread } from './channel-protocol'
 import type { ChannelCapability } from './channel-capabilities'
-import type { RequestFrame } from './channel-protocol'
+import type { RequestFrame, WireMessage } from './channel-protocol'
 import { ChannelError, FramePeer, resultOf } from './frame-peer'
 import type { ChatSendOutcome, FileSendOutcome, GroupJoin, LinkMethod, LinkStatus, OutgoingFile } from './chats'
 import { memoryAccountState } from './memory-account-state'
@@ -33,7 +33,7 @@ export interface TestChannelOptions {
   wants?: (thread: ThreadRef) => boolean
   /** Stores a message; the channel is told once it settled. One it throws or rejects for was not stored. */
   store?: (message: ThreadMessage) => void | Promise<void>
-  /** What the host takes beside texts and images; everything there is, unless told otherwise. `[]`: as a Pandos of before. */
+  /** What the host takes beside texts and images; everything there is, unless told otherwise. `[]`: as a Pandos of before, which refuses a file and takes a group for a direct chat. */
   accepts?: readonly HostFeature[]
   /**
    * For a channel with a device link, which connects only once a phone is linked: called when the sign-in is open and
@@ -99,6 +99,10 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
   let connected: () => void
   const connection = new Promise<void>((done) => { connected = done })
 
+  /** As a Pandos of before: a file that is no image does not fit, and it does not know what a group is, so that is a chat like any other. */
+  const isRefused = ({ files = [] }: WireMessage) => !accepts.includes('files') && files.some(({ kind }) => kind !== 'image')
+  const taken = ({ group, ...message }: WireMessage) => toThreadMessage({ ...message, ...(group && accepts.includes('groups') ? { group } : {}) })
+
   const handle = async (request: RequestFrame): Promise<unknown> => {
     // As Pandos: a channel reaches the accounts opened for it and no other.
     if ('account' in request.params && request.params.account !== account) throw new ChannelError('unknown_account', false)
@@ -121,7 +125,8 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
         return { wanted: wants(thread) }
       }
       case 'message.deliver': {
-        const message = toThreadMessage(request.params.message)
+        if (isRefused(request.params.message)) throw new ChannelError('invalid_request', false)
+        const message = taken(request.params.message)
         try {
           await store(message)
         } catch {
@@ -193,7 +198,8 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
         const answer = response && readThreadPage(response, question)
         if (!answer?.ok) throw new Error(`the conversation could not be read: ${answer?.code ?? 'no answer'}`)
         if (answer.result.outcome === 'gone') return 'gone'
-        found.push(...answer.result.messages.map(toThreadMessage))
+        if (answer.result.messages.some(isRefused)) throw new Error('the conversation could not be read: bad_answer')
+        found.push(...answer.result.messages.map(taken))
         after = answer.result.next
         if (after === null) return found
       }

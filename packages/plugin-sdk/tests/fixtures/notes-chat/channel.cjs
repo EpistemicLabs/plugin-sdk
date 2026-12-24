@@ -5,6 +5,8 @@ const GROUP = { channelId: 'garden@group', threadTs: '' }
 
 function createThreads(_config, { accountId, spaces, state, accepts = [] }) {
   let listener = null
+  // What it was told to hand over, for reading it back.
+  const written = []
   // Until it is known whether it holds a link.
   let status = { state: 'connecting' }
   const connect = async (phone) => {
@@ -21,11 +23,19 @@ function createThreads(_config, { accountId, spaces, state, accepts = [] }) {
       })
       return { stop: () => undefined }
     },
-    readThread: async () => ({ kind: 'read', messages: [] }),
+    readThread: async () => ({ kind: 'read', messages: written }),
     chatOf: (to) => (to === GROUP.channelId ? { ...GROUP, group: true } : to.startsWith('+') ? { channelId: to, threadTs: '' } : null),
     addressOf: ({ channelId }) => (channelId === GROUP.channelId ? null : channelId),
-    // A text to `change` comes back as an edit of the message A.
+    // A text to `garden@group` comes back from a member, with a file or an image when it is the name of one.
     send: async (to, text) => {
+      if (to === GROUP.channelId) {
+        const mimeType = { 'a.pdf': 'application/pdf', 'a.png': 'image/png' }[text]
+        const files = mimeType && [{ kind: mimeType.startsWith('image/') ? 'image' : 'file', mimeType, name: text, data: Uint8Array.from([1]) }]
+        const message = { thread: GROUP, ts: String(written.length + 1).padStart(4, '0'), sender: { kind: 'contact', name: 'Kim' }, text, group: { name: 'Garden' }, ...(files ? { files } : {}) }
+        written.push(message)
+        await listener.onMessage(message)
+      }
+      // One to `change` comes back as an edit of the message A.
       if (to === 'change') await listener.onChange?.({ thread: GROUP, message: 'A', id: 'C1', at: Date.now(), by: { kind: 'self', name: 'you' }, kind: 'edited', text })
       if (status.state !== 'connected') return { kind: 'failed', reason: 'not_connected', retryable: true }
       if (!to.startsWith('+')) return { kind: 'failed', reason: 'invalid_recipient', retryable: false }
