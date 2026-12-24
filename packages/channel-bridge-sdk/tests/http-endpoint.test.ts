@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { McpHttpEndpoint } from '../src/tools'
+import { McpHttpEndpoint } from '../src/contract-tools'
 
 // The Streamable HTTP endpoint (http-endpoint.ts) as an embedder serves it: the embedder says who calls (here from test
 // headers) and builds the server of each MCP session, which is bound to that caller.

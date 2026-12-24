@@ -19,10 +19,6 @@
       "types": "./dist/tools.d.ts",
       "default": "./dist/tools.js"
     },
-    "./contract": {
-      "types": "./dist/contract.d.ts",
-      "default": "./dist/contract.js"
-    },
     "./manifest": {
       "types": "./dist/manifest-texts.d.ts",
       "default": "./dist/manifest-texts.js"
@@ -36,9 +32,6 @@
     "*": {
       "tools": [
         "dist/tools.d.ts"
-      ],
-      "contract": [
-        "dist/contract.d.ts"
       ],
       "manifest": [
         "dist/manifest-texts.d.ts"

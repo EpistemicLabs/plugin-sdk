@@ -1,3 +1,4 @@
+import type { ChannelUnavailable } from '../unavailable'
 import type { Channel } from './address'
 import type { InboundMessage } from './inbound-message'
 
@@ -13,13 +14,6 @@ export interface OutgoingMessage {
 export type SendOutcome =
   | { kind: 'sent'; channelMessageId: string }
   | { kind: 'failed'; reason: string; retryable: boolean }
-
-/** The channel cannot be read or written now; whether asking again can help. */
-export interface ChannelUnavailable {
-  kind: 'unavailable'
-  reason: 'access_revoked' | 'unreachable' | 'rate_limited' | 'bad_answer'
-  retryable: boolean
-}
 
 export type SyncResult =
   | {

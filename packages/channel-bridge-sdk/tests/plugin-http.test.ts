@@ -4,7 +4,8 @@ import { request as httpRequest, type IncomingMessage, type ServerResponse } fro
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { LISTENING_PREFIX, hostSettingsFrom, serveSharedPlugin, sharedPluginSettingsFrom, type SharedPluginServer } from '../src/tools'
+import { LISTENING_PREFIX, hostSettingsFrom, sharedPluginSettingsFrom } from '../src/contract-tools'
+import { serveSharedPlugin, type SharedPluginServer } from '../src/tools'
 
 // The shared server of a plugin that needs its caller (plugin-http.ts), as Pandos runs one: the cockpit's
 // key on every request and a caller assertion made for this plugin, an MCP session bound to its caller. Every key and

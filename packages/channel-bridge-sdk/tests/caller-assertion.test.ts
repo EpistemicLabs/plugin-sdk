@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
-import { CALLER_HEADER, CALLER_JWT_HEADER, verifyCaller } from '../src/tools'
+import { CALLER_HEADER, CALLER_JWT_HEADER, verifyCaller } from '../src/contract-tools'
 
 // The one verifier of the caller assertion (caller-assertion.ts): the cockpit verifies with it when a plugin calls
 // back, a plugin when the relay calls it. Tokens here are made the way the cockpit's signer makes them.

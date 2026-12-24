@@ -1,4 +1,4 @@
-import type { ChannelUnavailable } from './account'
+import type { ChannelUnavailable } from './unavailable'
 import type { ThreadAccount, ThreadRef } from './threads'
 
 /**

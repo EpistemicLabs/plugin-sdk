@@ -1,5 +1,5 @@
-import type { AdapterContext } from './adapter'
-import type { ChannelUnavailable } from './account'
+import type { AdapterContext } from './adapter-context'
+import type { ChannelUnavailable } from './unavailable'
 import type { z } from 'zod'
 
 /** A conversation thread of a chat channel, as the channel names it. */
