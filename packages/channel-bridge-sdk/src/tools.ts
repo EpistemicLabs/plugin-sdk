@@ -2,4 +2,6 @@
 // the MCP SDK in its bundle.
 export { runPluginTools, serveSharedPlugin } from './plugin-http'
 export type { PluginCaller, PluginHostSettings, PluginToolsOptions, SharedPluginOptions, SharedPluginServer } from './plugin-http'
+export { callerOf, pandosHost } from './host-client'
+export type { ChatAnswer, HostCaller, PandosHost, SaveFileResult } from './host-client'
 export type { McpHttpServer } from './http-endpoint'

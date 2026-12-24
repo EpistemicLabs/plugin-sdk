@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { CALLER_HEADER, verifyCaller, type CallerClaims } from './caller-assertion'
+import { pandosHost, type PandosHost } from './host-client'
 import { McpHttpEndpoint, type McpHttpServer } from './http-endpoint'
 
 /**
@@ -159,8 +160,8 @@ export async function serveSharedPlugin(options: SharedPluginOptions): Promise<S
 
 export interface PluginToolsOptions {
   pluginId: string
-  /** The MCP server of a new MCP session. `host`: the way back to Pandos, for a plugin whose grants need it. */
-  newServer: (caller: PluginCaller, host: PluginHostSettings | null) => McpHttpServer
+  /** The MCP server of a new MCP session. `host`: the way back to Pandos; null for a plugin without the grant `chats` or `session-files`. */
+  newServer: (caller: PluginCaller, host: PandosHost | null) => McpHttpServer
 }
 
 /**
@@ -169,8 +170,9 @@ export interface PluginToolsOptions {
  */
 export async function runPluginTools({ pluginId, newServer }: PluginToolsOptions): Promise<void> {
   try {
-    const { host, ...settings } = sharedPluginSettingsFrom(process.env, (name) => new Error(`${name} is not set: Pandos starts this server`))
-    const shared = await serveSharedPlugin({ ...settings, pluginId, newServer: (caller) => newServer(caller, host ?? null) })
+    const { host: back, ...settings } = sharedPluginSettingsFrom(process.env, (name) => new Error(`${name} is not set: Pandos starts this server`))
+    const host = back ? pandosHost(back) : null
+    const shared = await serveSharedPlugin({ ...settings, pluginId, newServer: (caller) => newServer(caller, host) })
     process.stdout.write(`${LISTENING_PREFIX}${shared.port}\n`)
     const stop = () => { void shared.close().finally(() => process.exit(0)) }
     process.stdin.on('end', stop).on('error', stop).resume()

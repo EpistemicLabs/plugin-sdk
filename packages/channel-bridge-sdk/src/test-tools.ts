@@ -3,6 +3,8 @@ import { generateKeyPairSync, randomUUID, sign } from 'crypto'
 import { readFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { createInterface } from 'readline'
+import { startTestPandos } from './test-pandos'
+import type { TestPandos } from './test-pandos'
 import { workerEnv } from './worker-env'
 
 export interface TestToolsOptions {
@@ -26,12 +28,15 @@ export interface TestTools {
   call(tool: string, input?: Record<string, unknown>): Promise<TestToolResult>
   /** The status it answers a request with that lacks something Pandos sends. */
   statusWithout(what: 'key' | 'caller'): Promise<number>
+  /** The made-up Pandos it calls back. Without the grant `chats` or `session-files` it is told no way there, as by the real one. */
+  readonly pandos: TestPandos
   /** Ends it as Pandos does, and says how it ended. */
   stop(): Promise<{ code: number | null; killed: boolean }>
 }
 
 interface ManifestTools {
   id: string
+  grants?: string[]
   parts: { mcp?: { entry: string; env?: Record<string, string | { secret: string } | { setting: string }> } }
 }
 
@@ -51,7 +56,7 @@ function messagesOf(stream: string): string[] {
 
 /** Starts a built package's tool server; settles once it listens. */
 export async function startTestTools({ manifest, values = {} }: TestToolsOptions): Promise<TestTools> {
-  const { id, parts: { mcp } } = JSON.parse(readFileSync(manifest, 'utf8')) as ManifestTools
+  const { id, grants = [], parts: { mcp } } = JSON.parse(readFileSync(manifest, 'utf8')) as ManifestTools
   if (!mcp) throw new Error('the manifest has no tool server')
   const root = dirname(resolve(manifest))
   const kept = Object.entries(mcp.env ?? {}).flatMap(([name, value]): [string, string][] => {
@@ -63,15 +68,20 @@ export async function startTestTools({ manifest, values = {} }: TestToolsOptions
   const audience = perSignIn ? `${id}/${CONNECTION}` : id
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   const key = randomUUID()
+  const publicKeyText = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url')
+  const pluginKey = randomUUID()
+  const { url, close, ...pandos } = await startTestPandos({ grants, pluginKey, publicKey: publicKeyText, audience })
   const child = spawn(process.execPath, [join(root, mcp.entry)], {
     cwd: root, stdio: ['pipe', 'pipe', 'inherit'],
     env: {
       ...workerEnv(process.env), ...Object.fromEntries(kept),
       EML_MCP_HTTP_KEY: key, EML_CALLER_AUDIENCE: audience,
-      EML_CALLER_PUBLIC_KEY: publicKey.export({ format: 'der', type: 'spki' }).toString('base64url'),
+      EML_CALLER_PUBLIC_KEY: publicKeyText,
+      ...(grants.includes('chats') || grants.includes('session-files') ? { EML_COCKPIT_URL: url, EML_PLUGIN_KEY: pluginKey } : {}),
     },
   })
   const ended = new Promise<{ code: number | null; killed: boolean }>((done) => child.once('exit', (code, signal) => done({ code, killed: signal !== null })))
+  void ended.then(close)
   const port = await new Promise<string>((done, fail) => {
     const timer = setTimeout(() => { child.kill('SIGKILL'); fail(new Error(`the tool server did not say where it listens within ${STEP_MS / 1000} seconds`)) }, STEP_MS)
     createInterface({ input: child.stdout }).on('line', (line) => {
@@ -130,6 +140,6 @@ export async function startTestTools({ manifest, values = {} }: TestToolsOptions
     list: async () => ((await ask('tools/list', {})).result as { tools: { name: string }[] }).tools.map(({ name }) => name),
     call: async (name, input = {}) => (await ask('tools/call', { name, arguments: input })).result as TestToolResult,
     statusWithout: async (what) => (await post({ id: ++last, method: 'tools/list', params: {} }, what)).status,
-    stop,
+    pandos, stop,
   }
 }

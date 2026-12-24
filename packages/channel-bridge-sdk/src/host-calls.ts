@@ -1,0 +1,51 @@
+import { z } from 'zod'
+
+/**
+ * The calls a plugin's tool server makes back to Pandos: what the client sends (host-client.ts), what the made-up Pandos of
+ * the test kit takes (test-pandos.ts), and what Pandos's own routes read. Each needs the grant it is listed under.
+ */
+
+/** Grant `chats`: POST with a JSON body, answered with chatAnswerSchema. */
+export const CHAT_PATHS = {
+  send: '/api/v1/chats/send',
+  read: '/api/v1/chats/read',
+  contacts: '/api/v1/chats/contacts',
+  link: '/api/v1/chats/link',
+} as const
+export type ChatCall = keyof typeof CHAT_PATHS
+
+/** Grant `session-files`: POST `?name=<file name>` with the raw file as its body, answered with storedFileSchema. */
+export const SESSION_FILES_PATH = '/api/v1/session-files'
+/** The largest file Pandos stores. */
+export const MAX_SESSION_FILE_BYTES = 50 * 1024 * 1024
+
+/** The header a plugin's process sends its plugin key in. The caller's assertion goes beside it (CALLER_HEADER). */
+export const PLUGIN_KEY_HEADER = 'x-eml-plugin-key'
+
+const chat = z.string().min(1).max(200)
+export const chatRequestSchemas = {
+  /** `send_id` is opaque: kept exactly as given. */
+  send: z.object({ to: chat, text: z.string().min(1).max(4096), send_id: z.string().min(1).max(200).optional() }),
+  read: z.object({ chat: chat.nullish().transform((value) => value ?? null), limit: z.number().int().min(1).max(200).default(30) }),
+  contacts: z.object({ query: z.string().min(1).max(200) }),
+  link: z.object({ chat }),
+} as const
+
+export const chatAnswerSchema = z.object({ text: z.string(), isError: z.boolean() })
+export const storedFileSchema = z.object({ path: z.string().min(1), name: z.string().min(1), size: z.number().int().nonnegative() })
+
+/** Why a call was refused, as `{ error: { code, message } }` beside a status of 400 or more. */
+export type HostCallCode = 'FORBIDDEN' | 'REPLAYED' | 'UNKNOWN_SESSION' | 'INVALID_INPUT' | 'EMPTY_FILE' | 'FILE_TOO_LARGE'
+export const hostErrorSchema = z.object({ error: z.object({ code: z.string().optional(), message: z.string().optional() }) })
+
+interface Refusal { status: number; code: HostCallCode; message: string }
+/** 403: the plugin key, its grant or the caller assertion. */
+export const NOT_ALLOWED = { status: 403, code: 'FORBIDDEN', message: 'The plugin key or the caller assertion is missing, wrong or run out' } as const satisfies Refusal
+/** 403: an assertion serves one call. */
+export const USED_BEFORE = { status: 403, code: 'REPLAYED', message: 'This caller assertion was used already: each one serves one call' } as const satisfies Refusal
+export const NO_FILE_NAME = { status: 400, code: 'INVALID_INPUT', message: 'The file needs a name.' } as const satisfies Refusal
+export const EMPTY_FILE = { status: 400, code: 'EMPTY_FILE', message: 'The file is empty.' } as const satisfies Refusal
+export const FILE_TOO_LARGE = { status: 413, code: 'FILE_TOO_LARGE', message: 'A file can be at most 50 MB.' } as const satisfies Refusal
+
+/** 400: what of a chat call's body does not fit. */
+export const invalidInput = (error: z.ZodError): Refusal => ({ status: 400, code: 'INVALID_INPUT', message: error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ') })
