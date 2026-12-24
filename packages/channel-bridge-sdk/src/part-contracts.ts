@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs'
 import type { describe, expect, it } from 'vitest'
-import { manifestTextProblems } from './manifest-texts'
 import { memoryAccountState } from './memory-account-state'
+import { manifestProblems } from './plugin-manifest'
 import { startTestChannel } from './test-channel'
 import { startTestTools } from './test-tools'
 import type { TestChannel, TestChannelOptions } from './test-channel'
@@ -25,7 +25,7 @@ export function toolPartContract({ describe, it, expect }: TestApi, name: string
   describe(`Tool part contract: ${name}`, () => {
     it('has the tools its manifest names', async () => {
       const manifest: unknown = JSON.parse(readFileSync(options.manifest, 'utf8'))
-      expect(manifestTextProblems(manifest)).toEqual([])
+      expect(manifestProblems(manifest)).toEqual([])
       const { parts } = manifest as { parts: { mcp: { sendTools?: string[] }; channel?: { chatTools?: Record<string, string> } } }
       const tools = await startTestTools(options)
       try {
@@ -103,10 +103,10 @@ export function channelPartContract(test: TestApi, name: string, make: () => Pro
   }
 
   describe(`Channel part contract: ${name}`, () => {
-    it('describes itself in words Pandos takes', async () => {
+    it('has a plugin.json Pandos takes', async () => {
       const { manifest, close } = await make()
       try {
-        expect(manifestTextProblems(JSON.parse(readFileSync(manifest, 'utf8')))).toEqual([])
+        expect(manifestProblems(JSON.parse(readFileSync(manifest, 'utf8')))).toEqual([])
       } finally {
         await close()
       }

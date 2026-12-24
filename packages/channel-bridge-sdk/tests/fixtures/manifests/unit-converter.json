@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 2,
+  "id": "unit-converter",
+  "version": "2.1.0",
+  "name": "Unit Converter",
+  "engines": {
+    "pandos": { "min": "0.32.0-alpha.1", "below": "0.33.0" },
+    "node": { "min": "22.0.0", "below": "25.0.0" }
+  },
+  "platforms": "any",
+  "parts": { "mcp": { "entry": "server.cjs" } }
+}

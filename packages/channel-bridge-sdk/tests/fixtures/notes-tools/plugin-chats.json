@@ -1,6 +1,7 @@
 {
   "manifestVersion": 2, "id": "field-notes", "version": "0.3.0", "name": "Field Notes",
-  "engines": { "sdk": { "min": "1.2.0", "below": "2.0.0" } }, "grants": ["task-replies", "inbox", "chats"],
+  "engines": { "pandos": { "min": "0.31.0-alpha.1", "below": "1.0.0" }, "sdk": { "min": "1.2.0", "below": "2.0.0" }, "node": { "min": "22.0.0", "below": "99.0.0" } }, "platforms": "any",
+  "secrets": { "apiKey": { "label": "API key" } }, "auth": { "method": "token" }, "grants": ["task-replies", "inbox", "chats"],
   "parts": {
     "mcp": { "entry": "tools.cjs", "env": { "NOTES_KEY": { "secret": "apiKey" }, "NOTES_PLACE": "garden" } },
     "channel": { "entry": "channel.cjs", "protocols": [1], "capabilities": ["chats"], "chatTools": { "read": "read_room" } }

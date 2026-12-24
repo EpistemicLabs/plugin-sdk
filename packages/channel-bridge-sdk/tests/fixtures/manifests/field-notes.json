@@ -1,0 +1,20 @@
+{
+  "manifestVersion": 2,
+  "id": "field-notes",
+  "version": "0.3.0-beta.2",
+  "name": "Field Notes",
+  "engines": {
+    "pandos": { "min": "0.32.0-alpha.1", "below": "0.33.0" },
+    "sdk": { "min": "1.0.0", "below": "2.0.0" },
+    "node": { "min": "22.0.0", "below": "25.0.0" }
+  },
+  "platforms": ["linux-x64", "darwin-arm64"],
+  "secrets": { "apiKey": { "label": "API key" } },
+  "settings": { "region": { "type": "choice", "label": "Region", "choices": ["north", "south"], "required": true } },
+  "auth": { "method": "token", "providerScopes": ["notes.write"] },
+  "grants": ["task-replies"],
+  "parts": {
+    "mcp": { "entry": "dist/tools.mjs", "serverName": "notes", "env": { "NOTES_KEY": { "secret": "apiKey" }, "NOTES_REGION": { "setting": "region" } }, "sendTools": ["post_note"] },
+    "channel": { "entry": "dist/channel.mjs", "protocols": [1], "capabilities": ["threads"], "secrets": ["apiKey"] }
+  }
+}

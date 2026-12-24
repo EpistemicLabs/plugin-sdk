@@ -20,8 +20,8 @@
       "default": "./dist/tools.js"
     },
     "./manifest": {
-      "types": "./dist/manifest-texts.d.ts",
-      "default": "./dist/manifest-texts.js"
+      "types": "./dist/manifest.d.ts",
+      "default": "./dist/manifest.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",
@@ -34,7 +34,7 @@
         "dist/tools.d.ts"
       ],
       "manifest": [
-        "dist/manifest-texts.d.ts"
+        "dist/manifest.d.ts"
       ],
       "testing": [
         "dist/testing.d.ts"

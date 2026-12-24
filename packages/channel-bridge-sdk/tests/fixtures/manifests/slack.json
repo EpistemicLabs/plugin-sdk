@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 2,
+  "id": "slack",
+  "version": "1.0.0",
+  "name": "Slack",
+  "description": "A Slack workspace on your own Slack app.",
+  "engines": {
+    "pandos": { "min": "0.32.0-alpha.1", "below": "0.33.0" },
+    "sdk": { "min": "1.0.0", "below": "2.0.0" },
+    "node": { "min": "22.0.0", "below": "25.0.0" }
+  },
+  "platforms": "any",
+  "secrets": {
+    "userToken": { "label": "User token" },
+    "appToken": { "label": "App token" }
+  },
+  "auth": { "method": "token", "providerScopes": ["channels:history", "chat:write"] },
+  "grants": ["session-files", "task-replies"],
+  "parts": {
+    "mcp": { "entry": "dist/mcp.cjs", "env": { "SLACK_USER_TOKEN": { "secret": "userToken" } }, "sendTools": ["slack_send_message"] },
+    "channel": { "entry": "dist/channel.cjs", "protocols": [1], "capabilities": ["threads"], "secrets": ["userToken", "appToken"] }
+  }
+}

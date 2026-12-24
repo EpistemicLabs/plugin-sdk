@@ -1,5 +1,6 @@
 {
   "manifestVersion": 2, "id": "notes-chat", "version": "0.3.0", "name": "Notes Chat",
-  "auth": { "method": "device-link" },
+  "engines": { "pandos": { "min": "0.31.0-alpha.1", "below": "1.0.0" }, "sdk": { "min": "1.2.0", "below": "2.0.0" }, "node": { "min": "22.0.0", "below": "99.0.0" } }, "platforms": "any",
+  "auth": { "method": "device-link" }, "grants": ["task-replies", "inbox"],
   "parts": { "channel": { "entry": "channel.cjs", "protocols": [1], "capabilities": ["chats", "device-link"] } }
 }

@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import type { PluginManifest } from './plugin-manifest'
 import { compareCores, isVersion } from './versions'
 
 /**
  * What a plugin.json says about its channel for people and agents to read: where to link a device on the phone, what the
- * channel does, and which of its tools work with chats. Pandos and a plugin's own tests read them by the same rules
- * (`@engramprotocol/channel-bridge-sdk/manifest`). Every field may be left out: Pandos then says it in general words.
+ * channel does, and which of its tools work with chats. Part of the check of a
+ * whole plugin.json (plugin-manifest.ts). Every field may be left out: Pandos then says it in general words.
  */
 
 /** The most characters of each text. */
@@ -48,19 +49,11 @@ export type ChatToolNames = z.infer<typeof chatToolsSchema>
 /** The version of the SDK these fields came with. One before it refuses a plugin.json that has them, and so does its Pandos. */
 export const TEXTS_SINCE = '1.2.0'
 
-const textsSchema = z.object({
-  engines: z.object({ sdk: z.object({ min: z.string() }).optional() }).optional(),
-  auth: z.object({ method: z.string().optional(), phone: phoneTextsSchema.optional() }).optional(),
-  grants: z.array(z.string()).optional(),
-  parts: z.object({ mcp: z.unknown().optional(), channel: z.object({ description: channelDescriptionSchema.optional(), chatTools: chatToolsSchema.optional() }).optional() }),
-})
-
 /** What of these fields does not fit the rest of the plugin.json; `path`: the field to change. */
-export function misplacedTexts({ engines, auth, grants, parts: { mcp, channel } }: z.infer<typeof textsSchema>): Array<{ path: string[]; message: string }> {
+export function misplacedTexts({ engines, auth, grants, parts: { mcp, channel } }: Pick<PluginManifest, 'engines' | 'auth' | 'grants' | 'parts'>): Array<{ path: string[]; message: string }> {
   const found: Array<{ path: string[]; message: string }> = []
-  if (auth?.phone && auth.method !== 'device-link') found.push({ path: ['auth', 'phone'], message: 'texts for a phone are of a sign-in that links one ("method": "device-link")' })
-  if (channel?.chatTools && !(mcp && grants?.includes('chats'))) found.push({ path: ['parts', 'channel', 'chatTools'], message: 'chat tools are of a plugin with a tool server (parts.mcp) and the chats grant' })
-  if ((auth?.phone || channel?.description !== undefined || channel?.chatTools) && !hasTexts(engines?.sdk?.min)) found.push({ path: ['engines', 'sdk'], message: `min is ${TEXTS_SINCE} or later for auth.phone, parts.channel.description and parts.channel.chatTools: an earlier SDK does not know them` })
+  if (channel?.chatTools && !(mcp && grants.includes('chats'))) found.push({ path: ['parts', 'channel', 'chatTools'], message: 'chat tools are of a plugin with a tool server (parts.mcp) and the chats grant' })
+  if (((auth?.method === 'device-link' && auth.phone) || channel?.description !== undefined || channel?.chatTools) && !hasTexts(engines.sdk?.min)) found.push({ path: ['engines', 'sdk'], message: `min is ${TEXTS_SINCE} or later for auth.phone, parts.channel.description and parts.channel.chatTools: an earlier SDK does not know them` })
   return found
 }
 
@@ -69,11 +62,4 @@ function hasTexts(min = ''): boolean {
   if (!isVersion(min)) return false
   const order = compareCores(min, TEXTS_SINCE)
   return order > 0 || (order === 0 && !min.includes('-'))
-}
-
-/** What Pandos would refuse of these fields in a plugin.json; empty when nothing, and when it has none of them. */
-export function manifestTextProblems(manifest: unknown): string[] {
-  const read = textsSchema.safeParse(manifest)
-  const problems = read.success ? misplacedTexts(read.data) : read.error.issues
-  return problems.map(({ path, message }) => `${path.join('.') || 'manifest'}: ${message}`)
 }

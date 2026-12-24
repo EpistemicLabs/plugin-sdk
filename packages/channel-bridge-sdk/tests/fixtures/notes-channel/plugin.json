@@ -1,5 +1,8 @@
 {
   "manifestVersion": 2, "id": "field-notes", "version": "0.3.0", "name": "Field Notes",
+  "engines": { "pandos": { "min": "0.31.0-alpha.1", "below": "1.0.0" }, "sdk": { "min": "1.2.0", "below": "2.0.0" }, "node": { "min": "22.0.0", "below": "99.0.0" } }, "platforms": "any",
+  "secrets": { "apiKey": { "label": "API key" } },
   "settings": { "service": { "type": "text", "label": "Address", "required": true } },
+  "auth": { "method": "token" }, "grants": ["task-replies"],
   "parts": { "channel": { "entry": "channel.cjs", "protocols": [1], "capabilities": ["threads"], "secrets": ["apiKey"] } }
 }

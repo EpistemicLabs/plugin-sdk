@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 2,
+  "id": "whatsapp",
+  "version": "1.0.0",
+  "name": "WhatsApp",
+  "description": "A WhatsApp number linked as a device of your phone.",
+  "engines": {
+    "pandos": { "min": "0.32.0-alpha.1", "below": "0.33.0" },
+    "sdk": { "min": "1.0.0", "below": "2.0.0" },
+    "node": { "min": "22.0.0", "below": "25.0.0" }
+  },
+  "platforms": "any",
+  "auth": { "method": "device-link" },
+  "grants": ["chats", "task-replies", "inbox"],
+  "parts": {
+    "mcp": { "entry": "dist/mcp.cjs" },
+    "channel": { "entry": "dist/channel.cjs", "protocols": [1], "capabilities": ["chats", "device-link"] }
+  }
+}

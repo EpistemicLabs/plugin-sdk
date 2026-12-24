@@ -6,7 +6,7 @@ import { compareCores, isVersion } from './versions'
 /**
  * A plugin.json (`manifestVersion` 2): what a plugin that comes as a package needs and what it asks for. It never says who
  * made it or how far it is trusted; one that tries is refused. These are the rules Pandos installs a package by, and the
- * same ones a plugin's own tests check it by (part-contracts.ts).
+ * same ones a plugin's own tests check it by (manifestProblems).
  *
  * Provider scopes (what the sign-in allows at the provider) and grants (what Pandos lets the plugin do) are apart: one is
  * free text shown to the user, the other a closed list.
@@ -174,4 +174,10 @@ export type ManifestResult = { ok: true; manifest: PluginManifest } | { ok: fals
 export function readManifestV2(raw: unknown): ManifestResult {
   const parsed = manifestSchema.safeParse(raw)
   return parsed.success ? { ok: true, manifest: parsed.data } : { ok: false, reason: problemsOf(parsed.error).join('; ') }
+}
+
+/** What Pandos would refuse of a plugin.json, each with the field it is about; empty when it takes it. */
+export function manifestProblems(raw: unknown): string[] {
+  const parsed = manifestSchema.safeParse(raw)
+  return parsed.success ? [] : problemsOf(parsed.error)
 }
