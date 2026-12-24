@@ -2,11 +2,11 @@ import { spawn } from 'child_process'
 import { dirname, join, resolve } from 'path'
 import { readFileSync } from 'fs'
 import type { Duplex } from 'stream'
-import { helloProblem, PROTOCOL_VERSION, readSendOutcome, readThreadPage, startAfter, toThreadMessage, toThreadRef, toWireThread } from './channel-protocol'
+import { helloProblem, PROTOCOL_VERSION, readSendOutcome, readThreadPage, startAfter, toChatSendOutcome, toThreadMessage, toThreadRef, toWireThread } from './channel-protocol'
 import type { ChannelCapability } from './channel-capabilities'
 import type { RequestFrame } from './channel-protocol'
 import { ChannelError, FramePeer, resultOf } from './frame-peer'
-import type { LinkMethod, LinkStatus } from './chats'
+import type { ChatSendOutcome, LinkMethod, LinkStatus } from './chats'
 import { memoryAccountState } from './memory-account-state'
 import type { AccountState } from './account-state'
 import type { ThreadMessage, ThreadRef } from './threads'
@@ -33,7 +33,7 @@ export interface TestChannelOptions {
   store?: (message: ThreadMessage) => void | Promise<void>
   /**
    * For a channel with a device link, which connects only once a phone is linked: called when the sign-in is open and
-   * before the channel is waited for. It links the made-up phone, unless `state` already holds a link.
+   * before the channel is waited for, also when `state` holds a link of an earlier start: then there is nothing to do.
    */
   link?: (link: TestLink) => Promise<void>
 }
@@ -49,7 +49,11 @@ export interface TestChannel {
   readonly link: TestLink
   /** What Pandos asks of a channel with chats, and what the channel says came of it. */
   readonly chats: {
-    send(to: string, text: string): Promise<ReturnType<typeof readSendOutcome>>
+    /**
+     * Has the channel send, and says what Pandos understands of its answer: what the account's `send` gave back. An account
+     * that throws, or answers with something else, counts as `failed` with `outcome_unknown`.
+     */
+    send(to: string, text: string): Promise<ChatSendOutcome>
     /** The chat of an address or a chat id, null for none. */
     find(to: string): Promise<{ thread: ThreadRef; address: string | null } | null>
   }
@@ -149,7 +153,7 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
     end: async () => resultOf(await step('link.end', host.ask('link.end', { account }))),
   }
   const chats: TestChannel['chats'] = {
-    send: async (to, text) => readSendOutcome(await step('message.send', host.request('message.send', { account, to, text }))),
+    send: async (to, text) => toChatSendOutcome(readSendOutcome(await step('message.send', host.request('message.send', { account, to, text })))),
     async find(to) {
       const found = resultOf(await step('chat.find', host.ask('chat.find', { account, to, ask: false })))
       return found.outcome === 'found' ? { thread: toThreadRef(found.thread), address: found.address } : null
