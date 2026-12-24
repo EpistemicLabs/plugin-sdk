@@ -336,10 +336,11 @@ installs by the same rules, and both contract tests check them. A field that is 
 
 | `auth` of the method `oauth2` | Rule |
 | --- | --- |
-| `provider` | who the user signs in with, at most 40, plain text. Pandos shows the domain of `authorizeUrl` beside it |
+| `provider` | who the user signs in with, at most 40, plain text. Pandos shows the domains of the addresses below beside it |
 | `authorizeUrl`, `tokenUrl` | where the user agrees, and where Pandos gets and renews tokens: https, in lower case, at most 500, without a user name, a query or a fragment |
 | `scopes` | 1 to 50, each once, as the provider names them. The user has to allow all of them |
 | `authorizeParams` | optional, by name: what the provider's page needs beside OAuth's own, such as `"access_type": "offline"`. What Pandos sets itself is refused: `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `response_type`, `login_hint` and the others of OAuth |
+| `clientSteps` | optional, at most 500, plain text: how the user makes their own OAuth client at the provider. Pandos shows it where it asks for the client's JSON |
 | `account` | `{ "url", "field" }`: asked once with the new token. `field` is the text at the top of the JSON it answers with that names the account, such as an address |
 
 | `parts.mcp` | Rule |

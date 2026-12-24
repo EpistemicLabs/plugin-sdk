@@ -10,7 +10,7 @@ is published under the earlier name.
 **New**
 
 - `plugin.json`: the sign-in method `oauth2`. The plugin names the provider, its addresses, scopes and extra parameters; Pandos runs the sign-in and
-  keeps the refresh token. It needs `engines.sdk.min` 1.4.0.
+  keeps the refresh token. `clientSteps` says how the user makes their OAuth client there. It needs `engines.sdk.min` 1.4.0.
 - An access token of that sign-in, for as long as it holds: `accessToken` of the `PandosHost` in a tool, and of what `createThreads` gets in a channel.
 - `threads.link` of the `PandosHost`: links a thread that is there already to the caller's task, without sending. It needs the grant `task-replies`.
 - `saveFile` takes up to 25 files in one tool call, with the same caller. Before, the second one was refused.

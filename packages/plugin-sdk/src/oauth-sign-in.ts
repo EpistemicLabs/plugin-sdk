@@ -38,6 +38,8 @@ export const oauthSignInSchema = z.strictObject({
   scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/, 'a scope as the provider names it, without a space')).min(1).max(50).refine((scopes) => new Set(scopes).size === scopes.length, 'each scope once'),
   /** What the provider's page needs beside the parameters of OAuth, such as Google's `access_type`. */
   authorizeParams: z.record(paramSchema, plainText(200)).default({}),
+  /** How the user makes their own OAuth client at the provider. Pandos shows it where it asks for the client's JSON. */
+  clientSteps: plainText(500).optional(),
   /** Asked once with the new token, for the name the sign-in is shown by. `field`: the text at the top of the JSON it answers with. */
   account: z.strictObject({ url: addressSchema, field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, 'letters, digits and _').refine((name) => !(name in {}), 'a field of the answer') }),
 })
