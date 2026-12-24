@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
 import { z } from 'zod'
+import { accessTokenSchema, tokenTextSchema } from './access-token'
 import { CHANNEL_CAPABILITIES } from './channel-capabilities'
 import type { ChannelCapability } from './channel-capabilities'
 import type { ChatSendOutcome, LinkState } from './chats'
@@ -151,6 +152,12 @@ const pluginMethods = {
   'message.wanted': method(z.object({ account: handle, thread: threadSchema }), z.object({ wanted: z.boolean() })),
   /** `stored`: Pandos has it; `discarded`: it was dropped for good, as nobody waits for it, it may not be taken, or it could not be kept. Either way the provider may be told. An error is neither. */
   'message.deliver': method(z.object({ account: handle, message: messageSchema }), z.object({ outcome: z.enum(['stored', 'discarded']) })),
+  /**
+   * An access token of the account's OAuth sign-in. `refused`: one the provider did not take, so that another is got. The
+   * account is all it can name: the address, the scopes and the refresh token stay with the host. `access_revoked`: the user
+   * has to sign in again.
+   */
+  'credential.token': method(z.object({ account: handle, refused: tokenTextSchema.optional() }), accessTokenSchema),
 } as const
 
 const METHODS = { ...hostMethods, ...pluginMethods }

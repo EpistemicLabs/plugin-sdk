@@ -1,16 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { callerOf } from '../src/host-client'
 import { startTestPandos } from '../src/test-pandos'
+import type { AccessToken } from '../src/access-token'
+import type { ChannelUnavailable } from '../src/unavailable'
 import { hostClientCases } from './host-client-cases'
+import type { PandosUnderTest } from './host-client-cases'
 import { testCaller } from './test-caller'
 
 hostClientCases({ describe, it, expect }, 'the Pandos of the test kit', async () => {
   const { publicKey, mint } = testCaller('notes')
-  const pandos = await startTestPandos({ grants: ['chats', 'session-files'], pluginKey: 'a-key', publicKey, audience: 'notes' })
+  const asked: (string | null)[] = []
+  let next: AccessToken | ChannelUnavailable = { kind: 'token', token: 'made-up', expiresAt: 0 }
+  const pandos = await startTestPandos({
+    grants: ['chats', 'session-files', 'task-replies'], pluginKey: 'a-key', publicKey, audience: 'notes',
+    accessToken: (refused) => { asked.push(refused ?? null); return next },
+  })
   return {
     url: pandos.url, keys: { granted: 'a-key', bare: 'b-key' }, caller: mint,
     files: () => pandos.files.map(({ name, content }) => ({ name, content: Buffer.from(content).toString() })),
     sent: () => pandos.calls.flatMap((call) => (call.call === 'send' && call.sent ? [{ to: call.to, text: call.text }] : [])),
+    links: () => pandos.calls.flatMap(({ call, ...link }) => (call === 'link-thread' ? [link as ReturnType<PandosUnderTest['links']>[number]] : [])),
+    token: (given) => { next = 'token' in given ? { kind: 'token', ...given } : { kind: 'unavailable', ...given } },
+    tokensAsked: () => asked,
     close: pandos.close,
   }
 })

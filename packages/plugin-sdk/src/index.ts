@@ -2,6 +2,7 @@
 export { defineThreadAdapter } from './threads'
 export type { AccountIdentity, SenderKind, ThreadAccount, ThreadAdapter, ThreadFile, ThreadListener, ThreadMessage, ThreadRead, ThreadRef } from './threads'
 export type { ChatAccount, ChatLink, ChatLookup, ChatSendFailure, ChatSendOutcome, LinkMethod, LinkState, LinkStatus } from './chats'
+export type { AccessToken } from './access-token'
 export type { ChannelUnavailable } from './unavailable'
 export type { AdapterContext } from './adapter-context'
 export type { AccountState } from './account-state'

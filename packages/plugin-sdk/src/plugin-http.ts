@@ -162,7 +162,7 @@ export async function serveSharedPlugin(options: SharedPluginOptions): Promise<S
 
 export interface PluginToolsOptions {
   pluginId: string
-  /** The MCP server of a new MCP session. `host`: the way back to Pandos; null for a plugin without the grant `chats` or `session-files`. */
+  /** The MCP server of a new MCP session. `host`: the way back to Pandos; null for a plugin without the grant `chats`, `session-files` or `task-replies` and without an `oauth2` sign-in. */
   newServer: (caller: PluginCaller, host: PandosHost | null) => McpHttpServer
 }
 

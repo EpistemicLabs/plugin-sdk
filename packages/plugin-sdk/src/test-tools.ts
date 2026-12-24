@@ -3,8 +3,8 @@ import { generateKeyPairSync, randomUUID, sign } from 'crypto'
 import { readFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { createInterface } from 'readline'
-import { startTestPandos } from './test-pandos'
-import type { TestPandos } from './test-pandos'
+import { madeUpToken, startTestPandos } from './test-pandos'
+import type { TestAccessToken, TestPandos } from './test-pandos'
 import { workerEnv } from './worker-env'
 
 export interface TestToolsOptions {
@@ -12,6 +12,8 @@ export interface TestToolsOptions {
   manifest: string
   /** A sign-in's values: its secrets and settings. The server gets those its `env` names. */
   values?: Record<string, string>
+  /** The access tokens of an `oauth2` sign-in; a made-up one, unless told otherwise. */
+  accessToken?: TestAccessToken
 }
 
 /** What a tool answers. `_meta` holds a send tool's receipt (`sendOutcomeOf`). */
@@ -28,7 +30,7 @@ export interface TestTools {
   call(tool: string, input?: Record<string, unknown>): Promise<TestToolResult>
   /** The status it answers a request with that lacks something Pandos sends. */
   statusWithout(what: 'key' | 'caller'): Promise<number>
-  /** The made-up Pandos it calls back. Without the grant `chats` or `session-files` it is told no way there, as by the real one. */
+  /** The made-up Pandos it calls back. Without the grant `chats`, `session-files` or `task-replies`, or an `oauth2` sign-in, it is told no way there, as by the real one. */
   readonly pandos: TestPandos
   /** Ends it as Pandos does, and says how it ended. */
   stop(): Promise<{ code: number | null; killed: boolean }>
@@ -36,6 +38,7 @@ export interface TestTools {
 
 interface ManifestTools {
   id: string
+  auth?: { method: string }
   grants?: string[]
   parts: { mcp?: { entry: string; env?: Record<string, string | { secret: string } | { setting: string }> } }
 }
@@ -55,8 +58,8 @@ function messagesOf(stream: string): string[] {
 }
 
 /** Starts a built package's tool server; settles once it listens. */
-export async function startTestTools({ manifest, values = {} }: TestToolsOptions): Promise<TestTools> {
-  const { id, grants = [], parts: { mcp } } = JSON.parse(readFileSync(manifest, 'utf8')) as ManifestTools
+export async function startTestTools({ manifest, values = {}, accessToken = madeUpToken }: TestToolsOptions): Promise<TestTools> {
+  const { id, auth, grants = [], parts: { mcp } } = JSON.parse(readFileSync(manifest, 'utf8')) as ManifestTools
   if (!mcp) throw new Error('the manifest has no tool server')
   const root = dirname(resolve(manifest))
   const kept = Object.entries(mcp.env ?? {}).flatMap(([name, value]): [string, string][] => {
@@ -64,20 +67,21 @@ export async function startTestTools({ manifest, values = {} }: TestToolsOptions
     const own = values['secret' in value ? value.secret : value.setting]
     return own === undefined ? [] : [[name, own]]
   })
-  const perSignIn = Object.values(mcp.env ?? {}).some((value) => typeof value !== 'string')
+  const oauth = auth?.method === 'oauth2'
+  const perSignIn = oauth || Object.values(mcp.env ?? {}).some((value) => typeof value !== 'string')
   const audience = perSignIn ? `${id}/${CONNECTION}` : id
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   const key = randomUUID()
   const publicKeyText = publicKey.export({ format: 'der', type: 'spki' }).toString('base64url')
   const pluginKey = randomUUID()
-  const { url, close, ...pandos } = await startTestPandos({ grants, pluginKey, publicKey: publicKeyText, audience })
+  const { url, close, ...pandos } = await startTestPandos({ grants, pluginKey, publicKey: publicKeyText, audience, ...(oauth ? { accessToken } : {}) })
   const child = spawn(process.execPath, [join(root, mcp.entry)], {
     cwd: root, stdio: ['pipe', 'pipe', 'inherit'],
     env: {
       ...workerEnv(process.env), ...Object.fromEntries(kept),
       EML_MCP_HTTP_KEY: key, EML_CALLER_AUDIENCE: audience,
       EML_CALLER_PUBLIC_KEY: publicKeyText,
-      ...(grants.includes('chats') || grants.includes('session-files') ? { EML_COCKPIT_URL: url, EML_PLUGIN_KEY: pluginKey } : {}),
+      ...(oauth || ['chats', 'session-files', 'task-replies'].some((grant) => grants.includes(grant)) ? { EML_COCKPIT_URL: url, EML_PLUGIN_KEY: pluginKey } : {}),
     },
   })
   const ended = new Promise<{ code: number | null; killed: boolean }>((done) => child.once('exit', (code, signal) => done({ code, killed: signal !== null })))

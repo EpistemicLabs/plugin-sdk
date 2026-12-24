@@ -6,6 +6,8 @@ import { helloProblem, PROTOCOL_VERSION, readSendOutcome, readThreadPage, startA
 import type { ChannelCapability } from './channel-capabilities'
 import type { RequestFrame } from './channel-protocol'
 import { ChannelError, FramePeer, resultOf } from './frame-peer'
+import { madeUpToken } from './test-pandos'
+import type { TestAccessToken } from './test-pandos'
 import type { ChatSendOutcome, LinkMethod, LinkStatus } from './chats'
 import { memoryAccountState } from './memory-account-state'
 import type { AccountState } from './account-state'
@@ -25,6 +27,8 @@ export interface TestChannelOptions {
   manifest: string
   /** The sign-in's values: the settings, and the secrets the manifest lets the channel have. */
   values: Record<string, string>
+  /** The access tokens of an `oauth2` sign-in; a made-up one, unless told otherwise. */
+  accessToken?: TestAccessToken
   /** What the account kept; hand over the same one to start it again as Pandos does. */
   state?: AccountState
   /** Whether a task waits for a conversation's messages; every one, unless told otherwise. */
@@ -66,6 +70,7 @@ export interface TestChannel {
 interface ManifestParts {
   id: string
   version: string
+  auth?: { method: string }
   settings?: Record<string, unknown>
   parts: { channel?: { entry: string; protocols: number[]; capabilities: ChannelCapability[]; secrets?: string[] } }
 }
@@ -76,8 +81,8 @@ const READ_MS = 60_000
 
 /** Starts a built package's channel, opens a sign-in and has it linked if it needs that; settles once the channel says it is connected. */
 export async function startTestChannel(options: TestChannelOptions): Promise<TestChannel> {
-  const { values, state = memoryAccountState(), wants = () => true, store = () => undefined } = options
-  const { id, version, settings = {}, parts: { channel } } = JSON.parse(readFileSync(options.manifest, 'utf8')) as ManifestParts
+  const { values, accessToken = madeUpToken, state = memoryAccountState(), wants = () => true, store = () => undefined } = options
+  const { id, version, auth, settings = {}, parts: { channel } } = JSON.parse(readFileSync(options.manifest, 'utf8')) as ManifestParts
   if (!channel) throw new Error('the manifest has no channel')
   const root = dirname(resolve(options.manifest))
   const child = spawn(process.execPath, [join(root, channel.entry)], { cwd: root, env: workerEnv(process.env), stdio: ['ignore', 'inherit', 'inherit', 'pipe'] })
@@ -118,6 +123,13 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
         }
         messages.push(message)
         return { outcome: 'stored' }
+      }
+      case 'credential.token': {
+        // Only an OAuth sign-in has one.
+        if (auth?.method !== 'oauth2') throw new ChannelError('unknown_method', false)
+        const given = await accessToken(request.params.refused)
+        if (given.kind === 'unavailable') throw new ChannelError(given.reason, given.retryable)
+        return { token: given.token, expiresAt: given.expiresAt }
       }
       default:
         throw new ChannelError('unknown_method', false)

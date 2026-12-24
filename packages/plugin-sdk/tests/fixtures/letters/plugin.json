@@ -1,0 +1,58 @@
+{
+  "manifestVersion": 2,
+  "id": "letters",
+  "version": "0.1.0",
+  "name": "Letters",
+  "description": "A mailbox of a made-up service.",
+  "engines": {
+    "pandos": {
+      "min": "0.32.0-alpha.1",
+      "below": "1.0.0"
+    },
+    "sdk": {
+      "min": "1.4.0",
+      "below": "2.0.0"
+    },
+    "node": {
+      "min": "22.0.0",
+      "below": "99.0.0"
+    }
+  },
+  "platforms": "any",
+  "auth": {
+    "method": "oauth2",
+    "provider": "Letters",
+    "authorizeUrl": "https://accounts.letters.example/authorize",
+    "tokenUrl": "https://api.letters.example/token",
+    "scopes": [
+      "letters.read",
+      "https://letters.example/auth/send"
+    ],
+    "authorizeParams": {
+      "access_type": "offline"
+    },
+    "account": {
+      "url": "https://api.letters.example/v1/me",
+      "field": "emailAddress"
+    }
+  },
+  "grants": [
+    "session-files",
+    "task-replies"
+  ],
+  "parts": {
+    "mcp": {
+      "entry": "tools.cjs",
+      "sendTools": []
+    },
+    "channel": {
+      "entry": "channel.cjs",
+      "protocols": [
+        1
+      ],
+      "capabilities": [
+        "threads"
+      ]
+    }
+  }
+}
