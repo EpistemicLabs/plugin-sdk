@@ -15,5 +15,7 @@ export { HOST_GRANTS, pluginIdSchema, readManifestV2, runsPerSignIn } from './pl
 export type { HostGrant, ManifestResult, PluginManifest } from './plugin-manifest'
 export { channelDescriptionSchema, chatToolsSchema, phoneTextsSchema } from './manifest-texts'
 export type { ChatToolNames, PhoneTexts } from './manifest-texts'
+export { CHAT_PATHS, chatRequestSchemas, EMPTY_FILE, invalidInput, NO_FILE_NAME, NOT_ALLOWED, PLUGIN_KEY_HEADER, SESSION_FILES_PATH, USED_BEFORE } from './host-calls'
+export type { ChatCall } from './host-calls'
 export { workerEnv } from './worker-env'
 export { SDK_VERSION } from './sdk-version'
