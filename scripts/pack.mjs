@@ -3,7 +3,7 @@
 // the examples pin too. Needs `npm run build` first. Nothing is published.
 //
 //   node scripts/pack.mjs            pack and check
-//   node scripts/pack.mjs --update   also write these anew; read their diff before you commit it
+//   node scripts/pack.mjs --update   also write these anew, and the version the examples ask for and name; read their diff before you commit it
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -27,10 +27,12 @@ const PRIVATE = [
   ['a workspace link', /"workspace:|"(?:file|link):/],
   ['Pandos’s own licence', /Pandos Licence|UNLICENSED|All rights reserved|Affero/],
 ]
-const LOCKS = readdirSync(join(ROOT, 'examples')).map((example) => {
-  const file = join(ROOT, 'examples', example, 'package-lock.json')
-  return { example, file, lock: JSON.parse(readFileSync(file, 'utf8')) }
+const EXAMPLES = readdirSync(join(ROOT, 'examples')).map((example) => {
+  const [file, own, readme] = ['package-lock.json', 'package.json', 'README.md'].map((name) => join(ROOT, 'examples', example, name))
+  return { example, file, lock: JSON.parse(readFileSync(file, 'utf8')), own, asks: readFileSync(own, 'utf8'), readme, says: readFileSync(readme, 'utf8') }
 })
+/** What the README of an example says of the SDK it is built with. */
+const BUILT_WITH = /(?<=\bbuilt with version )\d[\w.-]*(?= of the SDK)/g
 /** The archives that were reviewed. */
 const RELEASE = join(ROOT, 'release', 'release.json')
 const problems = []
@@ -77,11 +79,20 @@ try {
     const bytes = readFileSync(archive)
     const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`
     const wanted = { version: manifest.version, resolved: `https://registry.npmjs.org/${manifest.name}/-/${manifest.name.split('/')[1]}-${manifest.version}.tgz`, integrity }
-    for (const { example, lock } of LOCKS) {
+    const range = `^${manifest.version}`
+    for (const each of EXAMPLES) {
+      const { example, lock } = each
       const entry = lock.packages[`node_modules/${manifest.name}`]
-      if (update) Object.assign(entry, wanted, { dependencies: manifest.dependencies, engines: manifest.engines })
+      if (update) {
+        Object.assign(entry, wanted, { dependencies: manifest.dependencies, engines: manifest.engines })
+        lock.packages[''].dependencies[manifest.name] = range
+        // As text: the author's own way of writing the file stays.
+        each.asks = each.asks.replace(/("@pandos\.ai\/plugin-sdk": ")[^"]*/, (_, key) => `${key}${range}`)
+        each.says = each.says.replace(BUILT_WITH, manifest.version)
+      }
       for (const [field, value] of Object.entries(wanted)) expect(entry?.[field] === value, `the lock file of ${example} has another ${field} of ${manifest.name}`)
-      expect(lock.packages[''].dependencies[manifest.name] === `^${manifest.version}`, `${example} asks for another ${manifest.name}`)
+      expect(lock.packages[''].dependencies[manifest.name] === range && JSON.parse(each.asks).dependencies[manifest.name] === range, `${example} asks for another ${manifest.name}`)
+      for (const [version] of each.says.matchAll(BUILT_WITH)) expect(version === manifest.version, `the README of ${example} names version ${version} of the SDK`)
     }
     released.push({
       name: manifest.name, version: manifest.version, tag: manifest.publishConfig.tag ?? 'latest', file: filename, files: files.length, bytes: bytes.length,
@@ -99,6 +110,10 @@ if (problems.length > 0) {
   rmSync(OUT, { recursive: true, force: true })
   process.exit(1)
 }
-if (update) for (const { file, lock } of LOCKS) writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`)
+if (update) for (const { file, lock, own, asks, readme, says } of EXAMPLES) {
+  writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`)
+  writeFileSync(own, asks)
+  writeFileSync(readme, says)
+}
 writeFileSync(join(OUT, 'SHA256SUMS'), released.map(({ sha256, file }) => `${sha256}  ${file}\n`).join(''))
 for (const { name, version, files, bytes, sha256 } of released) console.log(`${name}@${version}  ${files} files, ${bytes} bytes\n  sha256 ${sha256}`)

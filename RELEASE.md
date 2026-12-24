@@ -8,7 +8,8 @@ A version on npm cannot be changed or used again. So the archive is reviewed fir
 
 1. Raise `version` in `packages/plugin-sdk/package.json` and `SDK_VERSION` in its `src/sdk-version.ts`. Write the version into
    `CHANGELOG.md`. A new or missing export goes into `release/api.json`, by the rules of `COMPATIBILITY.md`.
-2. `npm test`, then `npm run build && node scripts/pack.mjs --update`. Read the diff of `release/` and commit it.
+2. `npm test`, then `npm run build && node scripts/pack.mjs --update`. It also writes the version into the examples: what
+   they ask for, their lock files and the README of Field Notes. Read the diff and commit it.
 3. `npm run pack && npm run check:install`.
 4. Run the `release` workflow on `main`. It builds again, compares the digests, publishes, and installs it
    from npm without a login.
