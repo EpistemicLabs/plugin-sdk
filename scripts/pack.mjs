@@ -1,12 +1,12 @@
 // Packs what is released into artifacts/ and reads the archive back: it holds exactly the files release/<name>.files
-// lists, nothing in them is private, and it is byte for byte the one of release/release.json, which the lock file of
-// Field Notes pins too. Needs `npm run build` first. Nothing is published.
+// lists, nothing in them is private, and it is byte for byte the one of release/release.json, which the lock files of
+// the examples pin too. Needs `npm run build` first. Nothing is published.
 //
 //   node scripts/pack.mjs            pack and check
-//   node scripts/pack.mjs --update   also write these three anew; read their diff before you commit it
+//   node scripts/pack.mjs --update   also write these anew; read their diff before you commit it
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -27,8 +27,10 @@ const PRIVATE = [
   ['a workspace link', /"workspace:|"(?:file|link):/],
   ['Pandos’s own licence', /Pandos Licence|UNLICENSED|All rights reserved|Affero/],
 ]
-const LOCK = join(ROOT, 'examples', 'field-notes', 'package-lock.json')
-const lock = JSON.parse(readFileSync(LOCK, 'utf8'))
+const LOCKS = readdirSync(join(ROOT, 'examples')).map((example) => {
+  const file = join(ROOT, 'examples', example, 'package-lock.json')
+  return { example, file, lock: JSON.parse(readFileSync(file, 'utf8')) }
+})
 /** The archives that were reviewed. */
 const RELEASE = join(ROOT, 'release', 'release.json')
 const problems = []
@@ -70,14 +72,17 @@ try {
     expect(text('LICENSE') === MIT && manifest.license === 'MIT', `${filename} is not under the MIT License of this repository`)
     for (const field of Object.keys(manifest)) expect(FIELDS.has(field), `${filename}: package.json has the field ${field}`)
     for (const [name, range] of Object.entries(manifest.dependencies)) expect(NEEDS.has(name) && /^\^\d+\.\d+\.\d+$/.test(range), `${filename} needs ${name}@${range}`)
-    expect(text('dist/contract.js').includes(`SDK_VERSION = '${manifest.version}'`), 'SDK_VERSION is not the version of the package')
+    expect(readFileSync(join(ROOT, 'packages', folder, 'dist', 'sdk-version.js'), 'utf8').includes(`SDK_VERSION = '${manifest.version}'`), 'SDK_VERSION is not the version of the package')
 
     const bytes = readFileSync(archive)
     const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`
-    const entry = lock.packages[`node_modules/${manifest.name}`]
-    const wanted = { version: manifest.version, resolved: `https://registry.npmjs.org/${manifest.name}/-/${folder}-${manifest.version}.tgz`, integrity }
-    if (update) Object.assign(entry, wanted, { dependencies: manifest.dependencies, engines: manifest.engines })
-    for (const [field, value] of Object.entries(wanted)) expect(entry[field] === value, `the lock file of Field Notes has another ${field} of ${manifest.name}`)
+    const wanted = { version: manifest.version, resolved: `https://registry.npmjs.org/${manifest.name}/-/${manifest.name.split('/')[1]}-${manifest.version}.tgz`, integrity }
+    for (const { example, lock } of LOCKS) {
+      const entry = lock.packages[`node_modules/${manifest.name}`]
+      if (update) Object.assign(entry, wanted, { dependencies: manifest.dependencies, engines: manifest.engines })
+      for (const [field, value] of Object.entries(wanted)) expect(entry?.[field] === value, `the lock file of ${example} has another ${field} of ${manifest.name}`)
+      expect(lock.packages[''].dependencies[manifest.name] === `^${manifest.version}`, `${example} asks for another ${manifest.name}`)
+    }
     released.push({
       name: manifest.name, version: manifest.version, tag: manifest.publishConfig.tag ?? 'latest', file: filename, files: files.length, bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'), shasum: createHash('sha1').update(bytes).digest('hex'), integrity,
@@ -94,6 +99,6 @@ if (problems.length > 0) {
   rmSync(OUT, { recursive: true, force: true })
   process.exit(1)
 }
-if (update) writeFileSync(LOCK, `${JSON.stringify(lock, null, 2)}\n`)
+if (update) for (const { file, lock } of LOCKS) writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`)
 writeFileSync(join(OUT, 'SHA256SUMS'), released.map(({ sha256, file }) => `${sha256}  ${file}\n`).join(''))
 for (const { name, version, files, bytes, sha256 } of released) console.log(`${name}@${version}  ${files} files, ${bytes} bytes\n  sha256 ${sha256}`)

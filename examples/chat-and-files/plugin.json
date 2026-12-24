@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 2,
+  "id": "hotline",
+  "version": "0.1.0",
+  "name": "Hotline",
+  "description": "Writes to the people of a Hotline service, brings their messages in, and saves the files they send.",
+  "engines": {
+    "pandos": { "min": "0.31.0-alpha.1", "below": "1.0.0" },
+    "sdk": { "min": "1.2.0", "below": "2.0.0" },
+    "node": { "min": "22.0.0", "below": "99.0.0" }
+  },
+  "platforms": "any",
+  "secrets": { "apiKey": { "label": "API key" } },
+  "settings": { "service": { "type": "text", "label": "Address of the service", "required": true } },
+  "auth": { "method": "token", "providerScopes": ["messages:read", "messages:write", "files:read"] },
+  "grants": ["chats", "session-files", "task-replies", "inbox"],
+  "parts": {
+    "mcp": {
+      "entry": "dist/tools.cjs",
+      "env": { "HOTLINE_KEY": { "secret": "apiKey" }, "HOTLINE_SERVICE": { "setting": "service" } }
+    },
+    "channel": {
+      "entry": "dist/channel.cjs", "protocols": [1], "capabilities": ["chats"], "secrets": ["apiKey"],
+      "description": "A message in a chat a task holds wakes that task",
+      "chatTools": { "send": "write_to", "read": "read_chat", "link": "take_chat" }
+    }
+  }
+}

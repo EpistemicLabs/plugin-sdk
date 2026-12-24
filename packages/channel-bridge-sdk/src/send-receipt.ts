@@ -6,11 +6,9 @@ import { cursorSchema, providerIdSchema } from './wire-ids'
  * answer in the tool result's `_meta`, so a reply finds the task that wrote. The cockpit's relay reads it from the
  * result of the very call it made, and binds it to that call's caller and sign-in; a receipt names neither. The text of
  * an answer is never read for one. A field the contract does not have is dropped.
- *
- * It is kept in this private package until the contract is published: the MCP package a tool server uses goes to npm.
  */
 
-/** The `_meta` key of a tool result the receipt is under. */
+/** The `_meta` key of a tool result the receipt is under. Final: plugins that are installed answer under it. */
 export const SEND_RECEIPT_META = 'pandos/send-receipt'
 
 const MAX_LINK = 500

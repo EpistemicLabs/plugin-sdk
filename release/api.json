@@ -1,0 +1,28 @@
+{
+  ".": {
+    "values": ["defineThreadAdapter", "runChannelPlugin", "sendTool"],
+    "types": [
+      "AccountState", "AdapterContext", "ChannelCapability", "ChannelUnavailable", "ChatAccount", "ChatLink", "ChatLookup", "ChatSendFailure", "ChatSendOutcome",
+      "LinkMethod", "LinkState", "LinkStatus", "SendReceipt", "SendToolAnswer", "SendToolResult", "SenderKind", "ThreadAccount", "ThreadAdapter", "ThreadFile",
+      "ThreadListener", "ThreadMessage", "ThreadRead", "ThreadRef"
+    ]
+  },
+  "./tools": {
+    "values": ["callerOf", "pandosHost", "runPluginTools", "serveSharedPlugin"],
+    "types": [
+      "ChatAnswer", "HostCaller", "McpHttpServer", "PandosHost", "PluginCaller", "PluginHostSettings", "PluginToolsOptions", "SaveFileResult", "SharedPluginOptions",
+      "SharedPluginServer"
+    ]
+  },
+  "./manifest": {
+    "values": ["manifestProblems"],
+    "types": ["ChatToolNames", "HostGrant", "PhoneTexts", "PluginManifest"]
+  },
+  "./testing": {
+    "values": ["channelPartContract", "memoryAccountState", "sendOutcomeOf", "startTestChannel", "startTestTools", "toolPartContract"],
+    "types": [
+      "ChannelPartHarness", "TestApi", "TestChannel", "TestChannelOptions", "TestChatCall", "TestLink", "TestPandos", "TestPandosFault", "TestToolResult",
+      "TestTools", "TestToolsOptions"
+    ]
+  }
+}

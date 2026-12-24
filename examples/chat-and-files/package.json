@@ -1,0 +1,25 @@
+{
+  "name": "pandos-plugin-hotline",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "A Pandos plugin with a chat channel and tools that send, read and save files through Pandos",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node build.mjs",
+    "test": "npm run typecheck && npm run build && vitest run"
+  },
+  "dependencies": {
+    "@engramprotocol/channel-bridge-sdk": "^1.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  },
+  "engines": { "node": "^22.12.0 || ^24.0.0 || >=26.0.0" }
+}
