@@ -9,7 +9,7 @@ It is built with version 1.3.0 of the SDK; [its README](https://www.npmjs.com/pa
 
 ## Try it
 
-You need Node 22.12 or later (22, 24, or 26 and up).
+You need Node 22.12 or later, 24, or 26 and up.
 
 ```
 npm ci
@@ -25,16 +25,20 @@ runs it. No test reaches a real service.
 does not stop the program from reading your files or using the network. Load only code you know, into a home made for
 testing, with a test account of the service.
 
-1. Start Pandos in developer mode with a home of its own. It refuses developer mode in your usual home.
+1. Start the installed Pandos a second time, in developer mode and with a home of its own. It refuses developer mode in your usual home.
 
    ```
-   EML_COCKPIT_HOME=~/pandos-plugin-test EML_COCKPIT_PLUGIN_DEVELOPER=1 COCKPIT_PORT=4330 eml-cockpit
+   EML_COCKPIT_HOME=~/pandos-plugin-test EML_COCKPIT_PLUGIN_DEVELOPER=1 COCKPIT_PORT=4330 \
+     ~/.eml-cockpit/node/current/bin/node ~/.eml-cockpit/app/current/node_modules/eml-cockpit/dist/index.js
    ```
+
+   This was tried on Linux. The home starts empty: it knows nothing of your usual one, and needs a connection of its own to Claude,
+   Codex, Qwen or an API before a session can run in it.
 
 2. In Settings › Pandos Plugins › Add plugin, choose **From a folder** and give the full path of `package/`.
 3. Read what the plugin asks for and install it. Pandos copies the folder: a later build changes nothing until you load it again.
 4. In a second terminal, start the made-up service with `npm run demo`. It prints an API key and an address: add a sign-in
-   with them on the plugin's page, and switch the plugin on in a space.
+   with them and a name of your choice on the plugin's page, and switch the plugin on in a space.
 5. Start a session in that space on a task and have the agent post a note in the room `garden`. The note shows in the second
    terminal. Type a reply there: it comes back to the task.
 
@@ -78,7 +82,7 @@ no links, no hidden files and no `node_modules`, at most 2,000 files and 64 MB a
 | `auth.providerScopes` | what the sign-in allows at your service, shown to the user |
 | `grants` | what Pandos lets the plugin do, below. The user sees each one before installing; a new one in an update stands out |
 | `parts.mcp.sendTools` | the tools that send a message people may reply to |
-| `parts.channel.description` | optional: what the channel does, in one sentence without a full stop |
+| `parts.channel.description` | optional: what the channel does, in one sentence, best without a full stop |
 | `parts.channel.chatTools` | optional, for a plugin with a tool server, a channel with chats and the grant `chats`: which of the plugin's own tools `read`, `link` and `send` in a chat. Pandos names them to the agent |
 | `auth.phone` | optional, for a sign-in that links a phone (`"method": "device-link"`): where the phone lists its linked devices (`devices`), scans a QR code (`scan`) and takes a pairing code (`enterCode`), and what to know before linking (`notice`) |
 

@@ -8,7 +8,7 @@ npm install @pandos.ai/plugin-sdk @modelcontextprotocol/sdk zod
 npm install --save-dev @types/node esbuild typescript vitest
 ```
 
-Needs Node 22 or later. The package is CommonJS and loads with `import` and `require`.
+Needs Node 22.12 or later, 24, or 26 and up. The package is CommonJS and loads with `import` and `require`.
 
 | Import | For |
 | --- | --- |
@@ -87,6 +87,8 @@ import { id, version } from '../plugin.json'
 
 const { HOTLINE_SERVICE = '', HOTLINE_KEY = '' } = process.env
 const say = (text: string, isError = false) => ({ content: [{ type: 'text' as const, text }], isError })
+const NO_GRANT = 'This plugin cannot do that: its plugin.json does not ask Pandos for the grant.'
+const NO_CALLER = 'Pandos did not say which session calls. Try again.'
 
 void runPluginTools({
   pluginId: id,
@@ -98,9 +100,12 @@ void runPluginTools({
       inputSchema: { person: z.string().min(1).max(200), text: z.string().min(1).max(4096), send_id: z.string().optional() },
     }, async ({ person, text, send_id: sendId }, extra) => {
       const caller = callerOf(extra)
-      if (!pandos || !caller) return say('Pandos does not say who calls. Try again.', true)
-      // Pandos sends it through the channel. Its answer is written for the agent: hand it on as it is.
+      if (!pandos) return say(NO_GRANT, true)
+      if (!caller) return say(NO_CALLER, true)
       const answer = await pandos.chats.send(caller, { to: person, text, sendId })
+      // `answer.text` says this too. In words of your own, hand on the id from its field.
+      if (answer.outcome === 'unknown') return say(`It is not known whether ${person} got the message. Call this again in a minute with the same text and this id: it goes out at most once.\nsend_id: ${answer.sendId}`, true)
+      // Pandos's answer is written for the agent: hand it on as it is.
       return say(answer.text, answer.isError)
     })
 
@@ -109,9 +114,11 @@ void runPluginTools({
       inputSchema: { file: z.string().min(1).max(200) },
     }, async ({ file }, extra) => {
       const caller = callerOf(extra)
-      if (!pandos || !caller) return say('Pandos does not say who calls. Try again.', true)
+      if (!pandos) return say(NO_GRANT, true)
+      if (!caller) return say(NO_CALLER, true)
       const response = await fetch(new URL(`/files/${encodeURIComponent(file)}`, HOTLINE_SERVICE), {
-        headers: { authorization: `Bearer ${HOTLINE_KEY}` }, redirect: 'error',
+        // The whole file has to be here by then: `saveFile` waits for a service that stops sending.
+        headers: { authorization: `Bearer ${HOTLINE_KEY}` }, redirect: 'error', signal: AbortSignal.timeout(5 * 60_000),
       }).catch(() => null)
       if (!response?.ok || !response.body) return say('Hotline has no such file, or did not answer.', true)
       // In one stream: the file never has to fit into memory.
@@ -220,7 +227,8 @@ void runChannelPlugin(adapter, { pluginId: id, version, protocols: [1], capabili
 
 ### tests/plugin.test.ts
 
-The tests start the built scripts, so build first. `startFakeService` stands for your own stand-in of the service, a small HTTP server.
+The tests start the built scripts, so build first. Those of the contracts bring their own time limits. One of your own that starts a part
+can take longer than the five seconds vitest gives it: set `test: { testTimeout: 60_000 }` in `vitest.config.ts`.
 
 ```ts
 import { describe, expect, it } from 'vitest'
@@ -258,12 +266,50 @@ it('saves a file for the session, and sends when Pandos asks', async () => {
   expect(tools.pandos.files.map(({ name, content }) => [name, Buffer.from(content).toString()])).toEqual([['plan.txt', 'Meet at ten']])
   await tools.stop()
   const channel = await startTestChannel({ manifest, values })
-  expect(await channel.chats.send('kim', 'Hello')).toMatchObject({ outcome: 'sent' })
-  expect(await channel.chats.send('nobody', 'Hello')).toMatchObject({ outcome: 'not_sent' })
+  expect(await channel.chats.send('kim', 'Hello')).toMatchObject({ kind: 'sent', address: 'kim' })
+  expect(await channel.chats.send('nobody', 'Hello')).toMatchObject({ kind: 'failed', reason: 'not_on_channel' })
   await channel.stop()
   await service.close()
 })
 ```
+
+### tests/fake-service.ts: a stand-in for your service
+
+```ts
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+export async function startFakeService() {
+  const messages: { id: string; person: string; own: boolean; text: string }[] = []
+  const files = new Map<string, string>()
+  const add = (person: string, text: string, own: boolean) => {
+    const message = { id: String(messages.length + 1).padStart(16, '0'), person, own, text }
+    messages.push(message)
+    return message
+  }
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', (chunk) => { body += String(chunk) }).on('end', () => {
+      const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost')
+      const [, kind, name = ''] = pathname.split('/')
+      const answer = (status: number, value: unknown) => res.writeHead(status).end(JSON.stringify(value))
+      if (name === 'nobody') return answer(404, {})
+      if (kind === 'people') return answer(200, body ? add(name, (JSON.parse(body) as { text: string }).text, true) : {})
+      if (kind === 'files') return res.end(files.get(name))
+      const [after, person] = [searchParams.get('after') ?? '', searchParams.get('person')]
+      return answer(200, messages.filter((message) => message.id > after && (person === null || message.person === person)))
+    })
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, files,
+    write: (person: string, text: string) => add(person, text, false),
+    close: () => new Promise<void>((done) => { server.close(() => done()); server.closeAllConnections() }),
+  }
+}
+```
+
+esbuild says that a script is large (`dist/tools.cjs  1.0mb`): that is normal, each holds all it needs.
 
 TypeScript needs `"module": "preserve"`, `"moduleResolution": "bundler"`, `"resolveJsonModule": true`, `"strict": true` and `"types": ["node"]`.
 
@@ -280,10 +326,10 @@ installs by the same rules, and both contract tests check them. A field that is 
 | `name` | at most 60: letters, digits, spaces and `. & ' + -`; it starts with a letter or digit and ends with one, a `.` or a `+` |
 | `description` | optional, at most 400 |
 | `engines` | ranges `{ "min", "below" }`: from `min` up to but without `below`, a release such as `2.0.0`. `pandos` and `node` are required; `sdk` too for a plugin with a channel |
-| `platforms` | `"any"`, or some of `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`, `win32-arm64` |
-| `secrets` | optional, by key: `{ "label", "optional": true }`. Each has to be used by a part |
-| `settings` | optional, by key: `{ "type", "label", "required" }`. `type` is `text`, `boolean`, or `choice` with 1 to 50 `choices` of at most 80 characters |
-| `auth` | `{ "method": "token", "providerScopes": [] }` or `{ "method": "device-link", "phone": {} }`. `providerScopes` is optional: what the sign-in allows at your service, shown to the user, each at most 200 |
+| `platforms` | `"any"`, or a list with at least one of `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`, `win32-arm64` |
+| `secrets` | optional, by key: `{ "label", "optional" }`. `optional` is `true` or left out. Each has to be used by a part |
+| `settings` | optional, by key: `{ "type", "label", "required" }`. `required` may be left out: then it is `false`. `type` is `text`, `boolean`, or `choice` with 1 to 50 `choices` of 1 to 80 characters |
+| `auth` | `{ "method": "token", "providerScopes": [] }` or `{ "method": "device-link", "phone": {} }`. `providerScopes` is optional: what the sign-in allows at your service, shown to the user, each 1 to 200 |
 | `auth.phone` | optional: where the phone lists its linked devices (`devices`), scans a QR code (`scan`) and takes a pairing code (`enterCode`), each at most 120, and what to know before linking (`notice`), at most 300 |
 | `grants` | optional, each once: what Pandos lets the plugin do, below |
 | `parts` | `mcp`, `channel` or both |
@@ -293,16 +339,16 @@ installs by the same rules, and both contract tests check them. A field that is 
 | `entry` | the script: a path inside the package with forward slashes, no `..`, no hidden folder, ending in `.js`, `.cjs` or `.mjs`, at most 200 |
 | `serverName` | optional: the name agents see the server under, letters, digits, `_` and `-`, at most 64 |
 | `env` | optional, by variable: a text without `${`, `{ "secret": key }` or `{ "setting": key }`. A name is at most 64 letters, digits and `_`, does not start with a digit, and not with `EML_` or `COCKPIT_` |
-| `sendTools` | optional, at most 50 names: the tools made with `sendTool`, which send a message people may reply to |
+| `sendTools` | optional, at most 50 names, each 1 to 64 letters, digits, `_` and `-`: the tools made with `sendTool`, which send a message people may reply to |
 
 | `parts.channel` | Rule |
 | --- | --- |
 | `entry` | as above |
-| `protocols` | the versions of the channel protocol it speaks: `[1]` |
-| `capabilities` | `threads` or `chats`, and `device-link` for one linked as a device of a phone |
+| `protocols` | the versions of the channel protocol it speaks, at least one, each once: `[1]` |
+| `capabilities` | each once: `threads` or `chats`, and `device-link` for one linked as a device of a phone |
 | `secrets` | optional: the secrets the channel gets. It gets all settings |
-| `description` | optional: what the channel does, in one sentence without a full stop, at most 200 |
-| `chatTools` | optional: the plugin's own tools that `read`, `link` and `send` in a chat. Pandos names them to agents, and asks the tool server for them before it installs a version |
+| `description` | optional: what the channel does, in one sentence, at most 200. Best without a full stop at its end; that is not checked |
+| `chatTools` | optional: the plugin's own tools that `read`, `link` and `send` in a chat, each optional and named as in `sendTools`. Pandos names them to agents, and asks the tool server for them before it installs a version. There is no key for a tool that finds chats: agents see it like any other tool |
 
 What has to fit together:
 
@@ -352,11 +398,30 @@ that one call, is accepted once, and runs out within a minute: make one call to 
 | `pandos.saveFile(caller, { name, body })` | `session-files` | where the session reads the file |
 
 A chat call gives `{ outcome, code, text, isError }`. `text` is for the agent, as it is. `outcome` is `answered`, `refused` (nothing was
-done; `code` says why) or `unknown`: no clear answer came. `saveFile` gives `saved` with `path`, `name` and `size`; `refused` with `status`
-and `code` (`EMPTY_FILE`; status 413 over 50 MB; 403 without the grant or for a caller that ran out); or `unknown`.
+done; `code` says why) or `unknown`: no clear answer came.
 
-Nothing is tried twice. **A message** whose answer got lost can be asked about: `text` names a send id, and the same message with that `sendId`
-is sent at most once. So give your tool an optional input for it. **A file** has no such id: saved again after `unknown`, there may be a second copy.
+`saveFile` gives `saved` with `path`, `name` and `size`. `name` can differ from the one you sent: Pandos keeps the last part of a path, takes out
+what a file name cannot hold, and shortens a long one. It gives `refused` with `status` and `code` when nothing was stored. Else it gives
+`unknown` with a `reason`, and the file may be stored: Pandos took nothing for a while (`timeout`), could not be reached or the file broke off
+(`unreachable`), failed itself (`failed`), or said something unreadable (`bad_answer`).
+
+| `code` of a refusal | Means | What to tell the agent |
+| --- | --- | --- |
+| `FORBIDDEN` | the caller ran out, the plugin has no such grant, or it is off in the session's space | to call the tool once more; when it is refused again, that Pandos does not let the plugin do it here, and that the user can look in Settings › Pandos Plugins |
+| `REPLAYED` | the caller served a call before | to call the tool again. When it happens each time, the tool makes two calls to Pandos in one: that is for you to change |
+| `INVALID_INPUT` | something of the call does not fit; for a file, it has no name or broke off | what to change. The `text` of a chat call names it |
+| `UNKNOWN_SESSION` | Pandos does not know the calling session any more, or it moved to another space | that nothing was saved, and that trying again does not help |
+| `FILE_TOO_LARGE` | the file is over 50 MB | that, and where else to find the file |
+| `EMPTY_FILE` | the file holds nothing | that there is nothing to save |
+
+More codes can come, and `code` can be null: keep a branch for one you do not know, that says nothing was done.
+
+Nothing is tried twice. **A message** whose outcome is unknown can be asked about: `sendId` is its id, which `text` names too, and the same message
+with that `sendId` is sent at most once. So give your tool an optional input for it. **A file** has no such id: saved again after `unknown`,
+there may be a second copy.
+
+`saveFile` gives up when Pandos takes nothing for 30 seconds. It does not time your source: it waits for a `body` that stops giving anything.
+Give the request that brings the file a timeout of its own, as the example does.
 
 `pandosHost({ url, pluginKey })` makes the same client for a test of your own.
 
@@ -416,10 +481,33 @@ It differs in this:
   `not_on_channel`, `invalid_recipient`, `not_connected`, `logged_out`, `unreachable`, or `outcome_unknown` when the message may have gone out.
   It sends each time it is asked; Pandos keeps the send ids.
 - `chatOf(to)` and `addressOf(thread)` turn an address into a chat and back without asking the service. `lookup(address)` asks it.
-- `link` is the device link of a phone: `start('qr' | 'code')`, `status()`, `unlink()`. `status()` says `connected`, with the number (`phone`),
-  before `onConnected` is called. `unlink()` answers `confirmed`: whether the service was told that the link ended. When it throws, `status()`
-  goes on saying what is still there. **A channel with a `token` sign-in has nothing to link**, but still has `link`: `status()` says `connected`
-  or `connecting`, `start` the same, and `unlink` answers `{ confirmed: true }`.
+- `link` is the device link of a phone, below. **A channel with a `token` sign-in has nothing to link**, but still has `link`: `status()` says
+  `connected` or `connecting`, `start` the same, and `unlink` answers `{ confirmed: true }`.
+
+### Linking a phone
+
+A channel with the capability `device-link` has a sign-in without a secret: the user links the account as a device of their phone. What the
+link needs (its keys) is kept in `state`, never in a setting.
+
+1. **`listen` comes first, and once.** Pandos opens the account and calls `listen` before anything is linked. With no link kept in `state`,
+   connect to nothing and wait. When a phone is linked later, `listen` is not called again: connect then, to the same listener.
+2. **`start(method, phoneNumber)` begins an attempt** and answers while it is still `linking`: do not wait for the phone. Pandos waits 30 seconds
+   for the answer. For `'code'` there is always a `phoneNumber`: 6 to 15 digits, with or without a `+` before them. For `'qr'` there is none.
+   Called while an attempt runs, it ends that one and begins afresh. Called while `connected` or `connecting`, it changes nothing and says so.
+3. **While `linking`, `status()` has the code**: `qr` is the text of the QR code, at most 4,000 characters, and Pandos draws it; `pairingCode`
+   is shown as it is, at most 40. Pandos asks every two seconds: when your service renews a code, answer with the new one. No other state has a code.
+   When none came for 30 seconds, Pandos tells the user so. When the attempt ran out, say `unlinked`: the user can begin again.
+4. **The phone confirms.** Write down the keys, connect, and say `connected` with the number as `phone` (E.164) before you call `onConnected`: Pandos
+   asks then whose phone it is, and refuses the connection while `status()` says anything else. When the number is another one than before, the
+   sign-in starts afresh, without the chats of the number before.
+5. **After a restart** `state` still has the keys. Say `connecting`, not `unlinked`, and connect by yourself: nobody calls `start`. `status()`
+   may answer later (a promise), so it can wait until `state` was read. A connection that is lost is `connecting` too.
+6. **The phone ends the link**: say `logged_out`, delete the keys and stop connecting. Pandos asks the user to link again. `replaced` is for another
+   program that took the link over: do not take it back by yourself.
+7. **`unlink()` is the user ending it here.** Tell the service, delete everything in `state` (`state.clear()`), and say `unlinked`. It answers
+   `confirmed`: whether the service was told; when not, Pandos asks the user to remove the device on the phone. When the keys cannot be deleted, throw:
+   nothing ended, and `status()` goes on saying what is still there. The `stop()` of `listen` never ends a link: a plugin that is switched off or
+   updated goes on with it later.
 
 ## Test kit
 
@@ -438,8 +526,19 @@ The made-up Pandos checks the key, the grants and the caller of each call back, 
 - `pandos.next(fault)`: what happens to the next call back. `refused`: the grant is gone. `reused`, `expired`: the caller is not accepted.
   `lost`: Pandos does what was asked, and the answer never comes.
 
+`chats.send(to, text)` of a channel gives what your `send` answered, as Pandos understands it:
+
+| Answer | Means |
+| --- | --- |
+| `{ kind: 'sent', thread: { channelId, threadTs }, ts, address }` | it went out, in this chat (`threadTs` is `''`) and under this id |
+| `{ kind: 'failed', reason, retryable }` | it did not go out, for one of the reasons `send` can give |
+| `{ kind: 'failed', reason: 'outcome_unknown', retryable: false }` | it may have gone out. Also when `send` threw, or answered something Pandos cannot read |
+
+What `channelPartContract` makes has `write(room, text)`: a person writes in a conversation. `room` is a name the contract makes up (`'one'`,
+`'quiet'`), the same one for the same conversation: turn it into whatever your service has, a new conversation for a new name.
+
 A channel with a device link connects only once a phone is linked: give `startTestChannel`, or what `channelPartContract` makes, a `link`
-function that links a made-up one.
+function that links a made-up one. It is called at each start, also when `state` holds a link of an earlier one: look at `status()` first, and do nothing then.
 
 ## What a plugin owes people
 

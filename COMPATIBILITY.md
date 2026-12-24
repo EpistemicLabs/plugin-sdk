@@ -4,11 +4,11 @@
 | --- | --- |
 | SDK | the newest 1.x. A fix comes in a new version, not in an older one |
 | Pandos | 0.31 and later, before 1.0 |
-| Node | 22.12 or later, 24, and 26 and up, to build and test a plugin. Pandos runs it with its own Node, 22 or later |
+| Node | 22.12 or later, 24, or 26 and up, to build and test a plugin. Pandos runs it with its own Node, 22 or later |
 | Channel protocol | 1 |
 | `plugin.json` | `manifestVersion` 2 |
 
-CI tests Node 22 and 24 on Linux. macOS, Windows and Node 26 are meant to work and are not tested there.
+CI tests Node 22 and 24 on Linux. **Not tested by us: Node 26, macOS and Windows.** They are meant to work.
 
 ## A plugin that is built
 
@@ -21,7 +21,9 @@ starts a plugin when that version is within the plugin's `engines.sdk`, and the 
 ## Versions
 
 What is promised is what [`release/api.json`](./release/api.json) lists and the README describes, the rules of a `plugin.json`, the channel
-protocol, and the key `pandos/send-receipt`. Nothing else in the package is: not its files, and not the wording of a message.
+protocol, and the key `pandos/send-receipt`. Nothing else in the package is: not its files, and not the wording of a message. Options
+the README does not describe are not promised either, though the types have them, marked `@internal`: `routes`, `upgrade`, `refusal`, `idleMs`
+and `port` of `serveSharedPlugin`, and the second argument of `pandosHost`. Pandos uses them itself.
 
 | Version | May |
 | --- | --- |

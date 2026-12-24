@@ -2,6 +2,9 @@
 
 Versions follow [COMPATIBILITY.md](./COMPATIBILITY.md). 1.0.0 to 1.2.0 were never on npm: 1.3.0 is the first version there.
 
+For the record: up to 1.2.0 the package was called `@engramprotocol/channel-bridge-sdk`. From 1.3.0 on it is `@pandos.ai/plugin-sdk`; nothing
+is published under the earlier name.
+
 ## 1.3.0
 
 **New**
@@ -9,9 +12,9 @@ Versions follow [COMPATIBILITY.md](./COMPATIBILITY.md). 1.0.0 to 1.2.0 were neve
 - `manifestProblems` checks a whole `plugin.json` by the rules Pandos installs it by, and both part contracts call it. It takes the
   place of `manifestTextProblems`, which knew three fields.
 - `runPluginTools` hands `newServer` a `PandosHost` in place of an address and a key: `saveFile`, and `chats.send`, `read`, `find` and
-  `link`. `callerOf` finds the caller of a tool call; `pandosHost` makes the same client for a test.
+  `link`. What a refusal or an unknown outcome means is in the README. `callerOf` finds the caller of a tool call; `pandosHost` makes the same client for a test.
 - `startTestTools` has `pandos`, a made-up Pandos the tools call back. It refuses what the real one refuses, and can lose an answer.
-- `startTestChannel` has `chats.send` and `chats.find`, for a channel with chats.
+- `startTestChannel` has `chats.send` and `chats.find`, for a channel with chats. `send` says what became of the message as the channel's own `send` does.
 - A second example, `examples/chat-and-files`.
 - The README has every field and rule of a `plugin.json`.
 
