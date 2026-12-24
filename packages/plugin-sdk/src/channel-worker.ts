@@ -178,6 +178,11 @@ export function runChannelWorker<Config>(adapter: ThreadAdapter<Config>, self: E
       if (read.kind === 'unavailable') throw new ChannelError(read.reason, read.retryable)
       return read.kind === 'gone' ? { outcome: 'gone' } : pageOf(read, after)
     }
+    if (request.method === 'account.identity' && account.identity) {
+      const known = await account.identity()
+      if (known.kind === 'unavailable') throw new ChannelError(known.reason, known.retryable)
+      return { identity: known.identity }
+    }
     if (!isChatAccount(account)) throw new ChannelError('unknown_method', false)
     return answerChat(account, request)
   }

@@ -31,6 +31,7 @@ function createThreads({ service, apiKey }, { accountId, spaces, state }) {
       })().catch((error) => { if (!stopped) throw error })
       return { stop: () => { stopped = true } }
     },
+    ...(flaw === 'no-identity' ? {} : { identity: async () => ({ kind: 'known', identity: flaw === 'empty-identity' ? '' : flaw === 'another-identity' ? `process ${process.pid}` : 'kim at notes' }) }),
     // One note a page, as a provider with small pages has it.
     readThread: async ({ channelId }, after) => (flaw === 'small-pages' ? (([first, ...rest]) => ({ kind: 'read', messages: first ? [messageOf(first)] : [], ...(rest.length ? { next: first.at } : {}) }))((await notes()).filter(({ room, at }) => room === channelId && at > after)) : { kind: 'read', messages: flaw === 'loses' ? [] : (await notes()).filter(({ room, at }) => room === channelId && at > after).map(messageOf) }),
   }

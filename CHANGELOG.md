@@ -15,6 +15,9 @@ is published under the earlier name.
   `link`. What a refusal or an unknown outcome means is in the README. `callerOf` finds the caller of a tool call; `pandosHost` makes the same client for a test.
 - `startTestTools` has `pandos`, a made-up Pandos the tools call back. It refuses what the real one refuses, and can lose an answer.
 - `startTestChannel` has `chats.send` and `chats.find`, for a channel with chats. `send` says what became of the message as the channel's own `send` does.
+- A channel can say whose account a sign-in is: `identity()` of a `ThreadAccount`. Pandos then hands the open threads of a sign-in that was
+  replaced over to the new one of the same account. A channel without it runs as before. `startTestChannel` has `identity()` too, and the
+  contract for channels checks that it stays the same after a restart.
 - A second example, `examples/chat-and-files`.
 - The README has every field and rule of a `plugin.json`.
 

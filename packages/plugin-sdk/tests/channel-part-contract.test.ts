@@ -84,6 +84,32 @@ describe('channelPartContract on a channel that breaks a rule', () => {
     expect(await failing('loses')).toEqual([expect.stringContaining('loses no message')])
   }, 60_000)
 
+  it('finds one that says another account after a restart, or something that is no identity', async () => {
+    expect(await failing('another-identity')).toEqual([expect.stringContaining('whose account')])
+    expect(await failing('empty-identity')).toEqual([expect.stringContaining('whose account')])
+  }, 60_000)
+
+  it('asks nothing of a channel that does not say whose account it is', async () => {
+    expect(await failing('no-identity')).toEqual([])
+  }, 60_000)
+
+  it('gives a test what the channel says of whose account it is, null for a channel that does not say it', async () => {
+    const { values, close } = await notesService()
+    delete process.env.TZ
+    const says = await startTestChannel({ manifest, values })
+    expect(await says.identity()).toBe('kim at notes')
+    await says.stop()
+    process.env.TZ = 'flaw-no-identity'
+    const silent = await startTestChannel({ manifest, values })
+    expect(await silent.identity()).toBeNull()
+    await silent.stop()
+    process.env.TZ = 'flaw-empty-identity'
+    const wrong = await startTestChannel({ manifest, values })
+    await expect(wrong.identity()).rejects.toThrow('bad_answer')
+    await wrong.stop()
+    await close()
+  }, 60_000)
+
   it('reads a conversation of many pages to its end', async () => {
     const { values, write, close } = await notesService()
     process.env.TZ = 'flaw-small-pages'

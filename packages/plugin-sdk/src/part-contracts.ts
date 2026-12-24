@@ -142,6 +142,13 @@ export function channelPartContract(test: TestApi, name: string, make: () => Pro
       await until('the message again', () => [...again.messages, ...(read === 'gone' ? [] : read)].some(({ text }) => text === 'Keep me'))
     })
 
+    tried('says after a restart that it is the same account, when it says whose account it is', async (_harness, start) => {
+      const first = await start()
+      const identity = await first.identity()
+      await first.stop()
+      expect(await (await start()).identity()).toBe(identity)
+    })
+
     tried('hands over nothing of a thread no task waits for', async ({ manifest, write }, start) => {
       // In a channel with chats, a person finds such a message in the Inbox: it is not asked about.
       const { parts } = JSON.parse(readFileSync(manifest, 'utf8')) as { parts: { channel: { capabilities: string[] } } }

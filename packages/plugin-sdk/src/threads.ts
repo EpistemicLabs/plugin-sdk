@@ -46,6 +46,9 @@ export type ThreadRead =
   | { kind: 'read'; messages: ThreadMessage[]; next?: string }
   | { kind: 'gone' } | ChannelUnavailable
 
+/** Whose account a sign-in is, as one text (ThreadAccount.identity), or that it cannot be told now. */
+export type AccountIdentity = { kind: 'known'; identity: string } | ChannelUnavailable
+
 export interface ThreadListener {
   /** A connection is open; nothing is handed over before this settled, so missed messages can be fetched first. Abort `signal` when the connection is over: then it rejects at once, and Pandos stops fetching for it. */
   onConnected(signal?: AbortSignal): Promise<void>
@@ -65,6 +68,12 @@ export interface ThreadAccount {
   listen(listener: ThreadListener): { stop(): void }
   /** The thread's messages after `after`, oldest first: all of them, or the first and where to go on. `signal`: nobody waits for them any more. */
   readThread(thread: ThreadRef, after: string, signal?: AbortSignal): Promise<ThreadRead>
+  /**
+   * Whose account this is, 1 to 500 characters and no secret: the same text after its tokens were replaced or the account
+   * was added anew, and another one for any other user or workspace. Pandos only compares it, so that a sign-in that takes
+   * the place of another of the same account keeps its open threads. Left out, or not told, no thread moves.
+   */
+  identity?(): Promise<AccountIdentity>
 }
 
 /** A plugin's channel part for a channel that pushes messages of threads. */

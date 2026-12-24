@@ -107,6 +107,11 @@ const hostMethods = {
       z.object({ outcome: z.literal('gone') }),
     ]),
   ),
+  /**
+   * Whose account it is: the same text for as long as it is the same account, whatever tokens it has, and another one for any
+   * other. The host only compares it. A plugin that does not say it answers `unknown_method`: it cannot be told.
+   */
+  'account.identity': method(z.object({ account: handle }), z.object({ identity: z.string().min(1).max(500) })),
   'message.send': method(
     z.object({ account: handle, to: address, text: z.string().min(1).max(200_000) }),
     z.discriminatedUnion('outcome', [

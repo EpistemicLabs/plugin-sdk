@@ -1,6 +1,7 @@
 import { PassThrough } from 'stream'
 import { describe, it, expect, vi } from 'vitest'
 import { z } from 'zod'
+import { decodeFrame, encodeFrame } from '../src/channel-protocol'
 import { FramePeer } from '../src/frame-peer'
 import type { FramePeerOptions } from '../src/frame-peer'
 import { runChannelWorker } from '../src/channel-worker'
@@ -302,5 +303,35 @@ describe('a worker for chats', () => {
     expect(await host.ask('link.status', { account: 'h-1' })).toEqual({ ok: true, result: { state: 'connected', phone: '+4915551111' } })
     expect(await host.ask('link.start', { account: 'h-1', method: 'code', phoneNumber: '+4915551111' })).toEqual({ ok: true, result: { state: 'linking', pairingCode: 'ABCD' } })
     expect(await host.ask('link.end', { account: 'h-1' })).toEqual({ ok: true, result: { confirmed: true } })
+  })
+})
+
+describe('whose account it is', () => {
+  const ask = async (over: Partial<ThreadAccount>) => {
+    const { host, open } = start(scripted(over).adapter)
+    await open()
+    return host.ask('account.identity', { account: 'h-1' })
+  }
+
+  it('is told as the adapter says it', async () => {
+    expect(await ask({ identity: async () => ({ kind: 'known', identity: 'north/kim' }) })).toEqual({ ok: true, result: { identity: 'north/kim' } })
+  })
+
+  it('cannot be told of an adapter that does not say it', async () => {
+    expect(await ask({})).toEqual({ ok: false, code: 'unknown_method', retryable: false })
+  })
+
+  it.each([['rate_limited', true], ['access_revoked', false]] as const)('cannot be told now: %s', async (reason, retryable) => {
+    expect(await ask({ identity: async () => ({ kind: 'unavailable', reason, retryable }) })).toEqual({ ok: false, code: reason, retryable })
+  })
+
+  it.each([['empty', ''], ['too long', 'x'.repeat(501)]])('is no answer when it is %s', async (_what, identity) => {
+    expect(await ask({ identity: async () => ({ kind: 'known', identity }) })).toEqual({ ok: false, code: 'bad_answer', retryable: false })
+  })
+
+  it('is asked of an account that is open only, and by Pandos only', async () => {
+    const { host } = start(scripted({ identity: async () => ({ kind: 'known', identity: 'north/kim' }) }).adapter)
+    expect(await host.ask('account.identity', { account: 'h-1' })).toMatchObject({ ok: false, code: 'unknown_account' })
+    expect(decodeFrame(encodeFrame({ v: 1, type: 'request', id: '1', method: 'account.identity', params: { account: 'h-1' } }), 'plugin')).toMatchObject({ ok: false, reason: 'unknown_method' })
   })
 })

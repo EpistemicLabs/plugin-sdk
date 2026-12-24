@@ -464,6 +464,26 @@ the module: else one customer's data reaches another's.
 - A sender that cannot be told apart now is an error, never `unknown`: `unknown` is for someone who does not exist there.
 - A channel that delivers what was missed by itself once a connection opens answers `readThread` with no messages.
 
+**Whose account it is.** When a user replaces a sign-in, for a new token or a lost one, Pandos sees another sign-in. With
+`identity()` it can tell that it is the same account, and hands the open threads of the old one over, with the answers that wait:
+
+```ts
+async identity() {
+  const me = await service.me()
+  return { kind: 'known', identity: `${me.workspaceId}/${me.userId}` }
+}
+```
+
+- The text is the same for as long as it is the same account, whatever its tokens, and another one for any other user or workspace. Take the
+  ids of your service, not a name or an address someone can change or take over, and never a token or a part of one. It has 1 to 500 characters;
+  Pandos only compares it and shows it nowhere.
+- When it cannot be told now, answer `{ kind: 'unavailable', reason, retryable }`. With `retryable: true` the connection counts as failed, as when
+  `onConnected` rejects for another reason, and Pandos asks at the next one. Never guess: a wrong text gives one person's threads to another.
+- Threads go over only in a space where the old sign-in is no longer on, and only when the new one is the one account of your channel there
+  that fits. While another account of your channel in that space cannot say whose it is, none do.
+- `identity` may be left out. Then no thread goes over: the old ones end with the sign-in they were made with. A chat goes by the phone it is
+  linked to (below) and needs none.
+
 `state` is what a sign-in keeps between starts, by key, as bytes. A `set` writes all of its entries or none; `null` deletes one.
 
 An image comes as a `ThreadFile` with its bytes, at most 10 MB; other media as a placeholder text.
@@ -515,7 +535,7 @@ link needs (its keys) is kept in `state`, never in a setting.
 | --- | --- |
 | `toolPartContract`, `channelPartContract` | what every built part must do, its `plugin.json` included; call them with the runner's `describe`, `it` and `expect` |
 | `startTestTools` | starts a built tool server and calls it as Pandos does; `pandos` is the made-up Pandos it calls back |
-| `startTestChannel` | starts a built channel: `messages` it handed over, `read` a conversation, `chats.send` and `chats.find` as Pandos asks for them, `link` |
+| `startTestChannel` | starts a built channel: `messages` it handed over, `read` a conversation, `identity`, `chats.send` and `chats.find` as Pandos asks for them, `link` |
 | `sendOutcomeOf` | what Pandos understands of a send tool's answer |
 | `memoryAccountState` | what a sign-in keeps, in memory; pass the same one on to try a restart |
 

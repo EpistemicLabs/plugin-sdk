@@ -46,6 +46,8 @@ export interface TestChannel {
   readonly asked: readonly ThreadRef[]
   /** A conversation read back after a cursor (`''`: from its start), page by page as Pandos reads it. */
   read(thread: ThreadRef, after?: string): Promise<ThreadMessage[] | 'gone'>
+  /** Whose account the channel says it is (ThreadAccount.identity); null for a channel that does not say it. Rejects when it cannot tell now, or answers something Pandos does not take. */
+  identity(): Promise<string | null>
   readonly link: TestLink
   /** What Pandos asks of a channel with chats, and what the channel says came of it. */
   readonly chats: {
@@ -179,6 +181,10 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
         if (after === null) return found
       }
       throw new Error(`the conversation has no end within ${READ_MS / 1000} seconds`)
+    },
+    async identity() {
+      const answer = await step('account.identity', host.ask('account.identity', { account }))
+      return !answer.ok && answer.code === 'unknown_method' ? null : resultOf(answer).identity
     },
     async stop() {
       await host.request('plugin.shutdown', {}, { timeoutMs: STEP_MS })

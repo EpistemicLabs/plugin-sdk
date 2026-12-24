@@ -2,7 +2,7 @@
   ".": {
     "values": ["defineThreadAdapter", "runChannelPlugin", "sendTool"],
     "types": [
-      "AccountState", "AdapterContext", "ChannelCapability", "ChannelUnavailable", "ChatAccount", "ChatLink", "ChatLookup", "ChatSendFailure", "ChatSendOutcome",
+      "AccountIdentity", "AccountState", "AdapterContext", "ChannelCapability", "ChannelUnavailable", "ChatAccount", "ChatLink", "ChatLookup", "ChatSendFailure", "ChatSendOutcome",
       "LinkMethod", "LinkState", "LinkStatus", "SendReceipt", "SendToolAnswer", "SendToolResult", "SenderKind", "ThreadAccount", "ThreadAdapter", "ThreadFile",
       "ThreadListener", "ThreadMessage", "ThreadRead", "ThreadRef"
     ]
