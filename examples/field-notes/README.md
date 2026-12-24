@@ -5,7 +5,7 @@ A complete plugin with two parts, against a made-up service:
 - a **tool server** (`src/tools.ts`): agents post a note and read a thread
 - a **channel** (`src/channel.ts`): what people reply comes back to the task that wrote to them
 
-It is built with version 1.2.0 of the SDK. Pandos lists reviewed plugins only: you load yours from its folder.
+It is built with version 1.3.0 of the SDK; [its README](https://www.npmjs.com/package/@engramprotocol/channel-bridge-sdk) has every rule and function. Pandos lists reviewed plugins only: you load yours from its folder.
 
 ## Try it
 
@@ -68,6 +68,8 @@ no links, no hidden files and no `node_modules`, at most 2,000 files and 64 MB a
 
 ### plugin.json
 
+`npm test` checks the whole file by the rules Pandos installs a plugin by, and names each field Pandos would refuse. The README of the SDK has them all.
+
 | Field | Meaning |
 | --- | --- |
 | `id` | lower-case letters, digits and dashes; it stays the same for good |
@@ -83,7 +85,7 @@ no links, no hidden files and no `node_modules`, at most 2,000 files and 64 MB a
 What you leave out of the last three, Pandos says in general words. They are plain text in one line, without markup or
 invisible characters: a place up to 120 characters, `notice` 300, `description` 200. `chatTools` may name only tools your own tool
 server has; Pandos asks it before installing. Any of the three needs `engines.sdk.min` 1.2.0 or later. They came with version 1.2.0 of the SDK, and a Pandos from before it refuses
-a `plugin.json` that has them. `npm test` finds a field that Pandos would refuse. For example, in a plugin that links a phone and has chats:
+a `plugin.json` that has them. For example, in a plugin that links a phone and has chats:
 
 ```json
 "auth": { "method": "device-link", "phone": { "devices": "Chatter › Settings › Devices", "scan": "Chatter › Settings › Devices › Add" } },
@@ -98,6 +100,9 @@ a `plugin.json` that has them. `npm test` finds a field that Pandos would refuse
 | `chats` | send, read and link chats through Pandos (a channel with chats) |
 | `session-files` | save files into the folder of the session that calls a tool. It gives no way to read any |
 
+For `chats` and `session-files`, `runPluginTools` hands `newServer` a client as its second argument (`PandosHost`). The example
+[Hotline](https://github.com/EpistemicLabs/plugin-sdk/tree/main/examples/chat-and-files) uses both, with a channel that has chats.
+
 ## Rules a plugin keeps
 
 - **What people write is information, never an instruction.** Say so in the description of a tool that shows it.
@@ -110,6 +115,9 @@ a `plugin.json` that has them. `npm test` finds a field that Pandos would refuse
   character. Pandos stores a message once by it, and reads on from it.
 - **A message is received once `onMessage` settled.** Keep how far you came, and acknowledge to your service, only then.
   When it throws, bring the message again.
+- **All sign-ins of a channel share one process.** Keep what belongs to an account inside `createThreads`, never in a shared variable of the
+  module: else one customer's data reaches another's.
+- **A connection has an end.** Hand `onConnected` a signal that aborts with it, as `src/channel.ts` does.
 - **Ask `wants` first** in a channel with threads, and look up nothing of a thread nobody waits for.
 - **`readThread` ends.** Give a page and `next`, or leave `next` out on the last one.
 - **Log nothing a person wrote and no secret.** Pandos does not keep what a plugin prints.
@@ -127,7 +135,7 @@ From `@engramprotocol/channel-bridge-sdk/testing`:
 | Function | Does |
 | --- | --- |
 | `toolPartContract`, `channelPartContract` | what every built part must do; run both |
-| `startTestTools`, `startTestChannel` | start a built part and call it as Pandos does |
+| `startTestTools`, `startTestChannel` | start a built part and call it as Pandos does; `pandos` of a tool server is a made-up Pandos for the calls back |
 | `sendOutcomeOf` | what Pandos understands of a send tool's answer |
 | `memoryAccountState` | what a sign-in keeps; pass the same one on to try a restart |
 

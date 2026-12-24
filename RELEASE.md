@@ -2,10 +2,12 @@
 
 A version on npm cannot be changed or used again. So the archive is reviewed first, and that archive is what is published:
 `release/release.json` holds its digests, `release/channel-bridge-sdk.files` every file in it, and `npm run pack` stops on any other.
+`release/api.json` lists what a plugin can import; `npm test` stops when that changed.
 
 ## A new version
 
-1. Raise `version` in `packages/channel-bridge-sdk/package.json` and `SDK_VERSION` in its `src/contract.ts`.
+1. Raise `version` in `packages/channel-bridge-sdk/package.json` and `SDK_VERSION` in its `src/sdk-version.ts`. Write the version into
+   `CHANGELOG.md`. A new or missing export goes into `release/api.json`, by the rules of `COMPATIBILITY.md`.
 2. `npm test`, then `npm run build && node scripts/pack.mjs --update`. Read the diff of `release/` and commit it.
 3. `npm run pack && npm run check:install`.
 4. Run the `release` workflow on `main`. It builds again, compares the digests, publishes, and installs it
@@ -13,10 +15,10 @@ A version on npm cannot be changed or used again. So the archive is reviewed fir
 
 After a release, tag its commit `v<version>`. The template in `eml-plugins` is compared with `examples/field-notes` of that tag.
 
-## The first time
+## The first version, by hand
 
-Trusted publishing is set up only for a package that exists. So an owner publishes the first archive by hand,
-from a clean checkout of the reviewed commit, with npm 11.15 or later and two-factor authentication on:
+Trusted publishing can be set up only for a package that exists. So an owner of the npm organisation `pandos.ai` publishes the first
+archive, from a clean checkout of the reviewed commit, with npm 11.15 or later and two-factor authentication on:
 
 ```
 npm ci --ignore-scripts && npm test && npm run pack && npm run check:install
@@ -27,18 +29,32 @@ npm logout
 node scripts/check-install.mjs --public
 ```
 
-Then the workflow takes over:
+**This version has no provenance.** npm says where an archive was built only when a workflow publishes it. What ties this one to its source
+is `release/release.json`: anyone can build the tagged commit and compare. Do not set up trusted publishing yet.
 
-```
-npm trust github @engramprotocol/channel-bridge-sdk --file release.yml --repo EpistemicLabs/plugin-sdk --env npm --allow-publish
-```
+## The second version: the workflow takes over
 
-Give the GitHub environment `npm` a required reviewer, and set the package on npmjs.com to refuse tokens.
+A trusted publisher that is set up and not used expires after two days. So it is set up only when the next version is reviewed and on
+`main`, ready to go out:
+
+1. The repository is public, and `repository.url` in the package's `package.json` is exactly its address: else npm refuses the
+   publication or its provenance. The GitHub environment `npm` has a required reviewer.
+2. Set it up, logged in as an owner:
+
+   ```
+   npm trust github @engramprotocol/channel-bridge-sdk --file release.yml --repo EpistemicLabs/plugin-sdk --env npm --allow-publish
+   ```
+
+3. Run the `release` workflow within two days. It has to publish the new version: a run that finds the version on npm already publishes
+   nothing, and does not count as a use. npm adds the provenance by itself.
+4. When the two days passed first, delete the expired one (`npm trust list <package>`, `npm trust revoke --id <id> <package>`) and start again at 2.
+5. **Only after that version is on npm**, have the package refuse tokens in its settings on npmjs.com. Before, nobody could publish if the
+   workflow does not work.
 
 ## After a release
 
 `node scripts/check-install.mjs --public` works on any machine: a home of its own, no login, nothing of your npm settings.
-It compares npm's archive with `release/release.json`, checks npm's signatures, and builds and tests Field Notes.
+It compares npm's archive with `release/release.json`, checks npm's signatures, and builds and tests both examples.
 
 A bad version is not removed: deprecate that one version (`npm deprecate <package>@<version> "<why, and what to use>"`) and
 release the next. `npm deprecate` without a version marks every version there is.

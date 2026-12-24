@@ -1,0 +1,40 @@
+# Changes
+
+Versions follow [COMPATIBILITY.md](./COMPATIBILITY.md). 1.0.0 to 1.2.0 were never on npm: 1.3.0 is the first version there.
+
+## 1.3.0
+
+**New**
+
+- `manifestProblems` checks a whole `plugin.json` by the rules Pandos installs it by, and both part contracts call it. It takes the
+  place of `manifestTextProblems`, which knew three fields.
+- `runPluginTools` hands `newServer` a `PandosHost` in place of an address and a key: `saveFile`, and `chats.send`, `read`, `find` and
+  `link`. `callerOf` finds the caller of a tool call; `pandosHost` makes the same client for a test.
+- `startTestTools` has `pandos`, a made-up Pandos the tools call back. It refuses what the real one refuses, and can lose an answer.
+- `startTestChannel` has `chats.send` and `chats.find`, for a channel with chats.
+- A second example, `examples/chat-and-files`.
+- The README has every field and rule of a `plugin.json`.
+
+**Fixed**
+
+- `onConnected` passes its signal on: a catch-up ends as soon as its connection does. Before, the signal of a channel was not looked at.
+
+**Taken away**, before the first version on npm
+
+- `/contract`: only Pandos uses it.
+- The types and functions for mail channels. A plugin package cannot bring one.
+- What was not meant for plugins in the other imports. `release/api.json` lists what is left.
+
+The key of a send receipt in a tool's answer, `pandos/send-receipt`, is final.
+
+## 1.2.0
+
+- `plugin.json`: each optional text may stand only where it means something, and needs `engines.sdk.min` 1.2.0.
+
+## 1.1.0
+
+- `plugin.json`: `auth.phone`, `parts.channel.description` and `parts.channel.chatTools`.
+
+## 1.0.0
+
+- The tool server, channels with threads and with chats, `sendTool`, and the test kit.
