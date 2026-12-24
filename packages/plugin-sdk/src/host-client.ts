@@ -88,8 +88,16 @@ export interface PandosHost {
 const IDLE_MS = 30_000
 const TIMEOUT_MS = 60_000
 
+/** How long Pandos is waited for. */
+interface PandosHostOptions {
+  /** @internal While a file is sent: how long Pandos may take nothing. */
+  idleMs?: number
+  /** @internal For the answer to a call about chats. */
+  timeoutMs?: number
+}
+
 /** The way back to Pandos over its address and the plugin's key. `runPluginTools` makes one; a test makes its own. */
-export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, timeoutMs = TIMEOUT_MS }: { idleMs?: number; timeoutMs?: number } = {}): PandosHost {
+export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, timeoutMs = TIMEOUT_MS }: PandosHostOptions = {}): PandosHost {
   const headers = (caller: HostCaller, type: string) => ({ 'content-type': type, [PLUGIN_KEY_HEADER]: settings.pluginKey, [CALLER_HEADER]: caller.assertion })
 
   const ask = async <Call extends ChatCall>(call: Call, input: z.input<(typeof chatRequestSchemas)[Call]>, caller: HostCaller, unclear: Pick<ChatAnswer, 'text' | 'sendId'>): Promise<ChatAnswer> => {

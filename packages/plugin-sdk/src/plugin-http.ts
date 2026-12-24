@@ -79,16 +79,18 @@ export interface SharedPluginOptions {
   /** The MCP server of a new MCP session, for the caller that opens it; one per session that connects. */
   newServer: (caller: PluginCaller) => McpHttpServer
   /**
+   * @internal
    * The plugin's own routes for the cockpit, asked first for every request with the key: true when it answered the
    * request, false to leave it to MCP.
    */
   routes?: (req: IncomingMessage, res: ServerResponse) => boolean | Promise<boolean>
-  /** A connection upgrade (a WebSocket) with the key; without it, every upgrade is refused. */
+  /** @internal A connection upgrade (a WebSocket) with the key; without it, every upgrade is refused. */
   upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void
-  /** What a request without a valid caller assertion is told. */
+  /** @internal What a request without a valid caller assertion is told. */
   refusal?: string
-  /** An MCP session no request reached this long is closed; its client starts a new one. */
+  /** @internal An MCP session no request reached this long is closed; its client starts a new one. */
   idleMs?: number
+  /** @internal A free one, unless it is given. */
   port?: number
 }
 
