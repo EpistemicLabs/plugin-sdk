@@ -1,6 +1,7 @@
 // What Pandos itself needs of the contract: the bridge and the host (`@pandos.ai/plugin-sdk/contract`). Not an
-// import of the npm package: it changes with Pandos.
-export { helloProblem, PROTOCOL_VERSION, readResult, readSendOutcome, readThreadPage, startAfter, toThreadMessage, toThreadRef, toWireMessage, toWireThread } from './channel-protocol'
+// import of the npm package: it changes with Pandos. The rules of a plugin.json and the calls back have entries of their own
+// (contract-manifest.ts, contract-calls.ts), as the tool servers do (contract-tools.ts).
+export { helloProblem, PROTOCOL_VERSION, readResult, readSendOutcome, readThreadPage, startAfter, toChatSendOutcome, toThreadMessage, toThreadRef, toWireMessage, toWireThread } from './channel-protocol'
 export type { ExpectedPlugin, MethodResult, ParamsOf, RequestFrame, ResultOf, WireMessage } from './channel-protocol'
 export { ChannelError, FramePeer, resultOf } from './frame-peer'
 export type { CloseReason, Exchange, FramePeerOptions } from './frame-peer'
@@ -11,11 +12,5 @@ export { cursorSchema, providerIdSchema } from './wire-ids'
 export { SEND_RECEIPT_META, sendOutcomeOf } from './send-receipt'
 export type { SendOutcome, SendReceipt } from './send-receipt'
 export { CHANNEL_CAPABILITIES } from './channel-capabilities'
-export { HOST_GRANTS, pluginIdSchema, readManifestV2, runsPerSignIn } from './plugin-manifest'
-export type { HostGrant, ManifestResult, PluginManifest } from './plugin-manifest'
-export { channelDescriptionSchema, chatToolsSchema, phoneTextsSchema } from './manifest-texts'
-export type { ChatToolNames, PhoneTexts } from './manifest-texts'
-export { CHAT_PATHS, chatRequestSchemas, EMPTY_FILE, invalidInput, NO_FILE_NAME, NOT_ALLOWED, PLUGIN_KEY_HEADER, SESSION_FILES_PATH, USED_BEFORE } from './host-calls'
-export type { ChatCall } from './host-calls'
 export { workerEnv } from './worker-env'
 export { SDK_VERSION } from './sdk-version'

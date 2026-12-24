@@ -19,6 +19,36 @@ export const SESSION_FILES_PATH = '/api/v1/session-files'
 /** The largest file Pandos stores. */
 export const MAX_SESSION_FILE_BYTES = 50 * 1024 * 1024
 
+// What most file systems take for one name.
+const MAX_NAME_BYTES = 255
+// Longer than this after its last dot, it is no extension worth keeping.
+const MAX_EXTENSION = 16
+// Control characters, line breaks among them: a name stays on its line.
+const CONTROL = /[\u0000-\u001f\u007f]/g
+// What a Windows file name cannot hold.
+const RESERVED = /[<>:"|?*]/g
+
+/** The original name as it is stored: its last path part, one line, not hidden, within the length a file system takes. */
+export function sanitizeFileName(raw: string): string {
+  const base = raw.split(/[\\/]/).pop() ?? ''
+  const clean = base.replace(CONTROL, '').replace(RESERVED, '_').trim().replace(/^\.+/, '').trim()
+  if (!clean) return 'file'
+  return fitBytes(clean)
+}
+
+function fitBytes(name: string): string {
+  if (Buffer.byteLength(name) <= MAX_NAME_BYTES) return name
+  const dot = name.lastIndexOf('.')
+  const extension = dot > 0 && name.length - dot <= MAX_EXTENSION ? name.slice(dot) : ''
+  const room = MAX_NAME_BYTES - Buffer.byteLength(extension)
+  let stem = ''
+  for (const char of name.slice(0, name.length - extension.length)) {
+    if (Buffer.byteLength(stem + char) > room) break
+    stem += char
+  }
+  return stem + extension
+}
+
 /** The header a plugin's process sends its plugin key in. The caller's assertion goes beside it (CALLER_HEADER). */
 export const PLUGIN_KEY_HEADER = 'x-eml-plugin-key'
 
@@ -32,6 +62,8 @@ export const chatRequestSchemas = {
 } as const
 
 export const chatAnswerSchema = z.object({ text: z.string(), isError: z.boolean() })
+/** What the agent is told when a send id comes with another message than before. */
+export const DIFFERENT_MESSAGE = 'This send_id belongs to a different message: nothing was sent. Send the new message without send_id.'
 export const storedFileSchema = z.object({ path: z.string().min(1), name: z.string().min(1), size: z.number().int().nonnegative() })
 
 /** Why a call was refused, as `{ error: { code, message } }` beside a status of 400 or more. */

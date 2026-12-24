@@ -2,7 +2,7 @@ import { createHash } from 'crypto'
 import { z } from 'zod'
 import { CHANNEL_CAPABILITIES } from './channel-capabilities'
 import type { ChannelCapability } from './channel-capabilities'
-import type { LinkState } from './chats'
+import type { ChatSendOutcome, LinkState } from './chats'
 import type { ThreadMessage, ThreadRef } from './threads'
 import { cursorSchema as cursor, MAX_CURSOR, providerIdSchema as providerId } from './wire-ids'
 
@@ -232,6 +232,13 @@ export function readResult<M extends Exclude<MethodName, 'message.send'>>(name: 
 export function readSendOutcome(response: ResponseFrame | null): ResultOf<'message.send'> {
   const read = response?.ok ? METHODS['message.send'].result.safeParse(response.result) : null
   return read?.success ? read.data : { outcome: 'unknown' }
+}
+
+/** The same as a chat account says it. A message whose outcome is unknown is not tried again: it may have arrived. */
+export function toChatSendOutcome(sent: ResultOf<'message.send'>): ChatSendOutcome {
+  if (sent.outcome === 'sent') return { kind: 'sent', thread: toThreadRef(sent.thread), ts: sent.cursor, address: sent.address ?? '' }
+  if (sent.outcome === 'not_sent') return { kind: 'failed', reason: sent.reason, retryable: sent.retryable }
+  return { kind: 'failed', reason: 'outcome_unknown', retryable: false }
 }
 
 /** Where a thread is read from: after the last message seen, or from the start when none was (`''` in the bridge). */
