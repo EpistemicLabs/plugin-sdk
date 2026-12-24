@@ -3,7 +3,7 @@
 // the examples pin too. Needs `npm run build` first. Nothing is published.
 //
 //   node scripts/pack.mjs            pack and check
-//   node scripts/pack.mjs --update   also write these anew, and the version the examples ask for and name; read their diff before you commit it
+//   node scripts/pack.mjs --update   also write these anew, and the version the examples and package-lock.json name; read their diff before you commit it
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,6 +31,9 @@ const EXAMPLES = readdirSync(join(ROOT, 'examples')).map((example) => {
   const [file, own, readme] = ['package-lock.json', 'package.json', 'README.md'].map((name) => join(ROOT, 'examples', example, name))
   return { example, file, lock: JSON.parse(readFileSync(file, 'utf8')), own, asks: readFileSync(own, 'utf8'), readme, says: readFileSync(readme, 'utf8') }
 })
+/** The repository's own lock file names the version of each package in it. */
+const OWN_LOCK = join(ROOT, 'package-lock.json')
+const ownLock = JSON.parse(readFileSync(OWN_LOCK, 'utf8'))
 /** What the README of an example says of the SDK it is built with. */
 const BUILT_WITH = /(?<=\bbuilt with version )\d[\w.-]*(?= of the SDK)/g
 /** The archives that were reviewed. */
@@ -80,6 +83,8 @@ try {
     const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`
     const wanted = { version: manifest.version, resolved: `https://registry.npmjs.org/${manifest.name}/-/${manifest.name.split('/')[1]}-${manifest.version}.tgz`, integrity }
     const range = `^${manifest.version}`
+    if (update) ownLock.packages[`packages/${folder}`].version = manifest.version
+    expect(ownLock.packages[`packages/${folder}`].version === manifest.version, `package-lock.json has another version of ${manifest.name}`)
     for (const each of EXAMPLES) {
       const { example, lock } = each
       const entry = lock.packages[`node_modules/${manifest.name}`]
@@ -110,6 +115,7 @@ if (problems.length > 0) {
   rmSync(OUT, { recursive: true, force: true })
   process.exit(1)
 }
+if (update) writeFileSync(OWN_LOCK, `${JSON.stringify(ownLock, null, 2)}\n`)
 if (update) for (const { file, lock, own, asks, readme, says } of EXAMPLES) {
   writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`)
   writeFileSync(own, asks)
