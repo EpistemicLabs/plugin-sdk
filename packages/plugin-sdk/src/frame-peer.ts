@@ -128,7 +128,7 @@ export class FramePeer {
   }
 
   /** The result of a request, read by its method. A send has three outcomes: ask it with `request` and readSendOutcome. */
-  async ask<M extends Exclude<MethodName, 'message.send'>>(method: M, params: ParamsOf<M>, options?: RequestOptions): Promise<MethodResult<M>> {
+  async ask<M extends Exclude<MethodName, 'message.send' | 'message.sendFile'>>(method: M, params: ParamsOf<M>, options?: RequestOptions): Promise<MethodResult<M>> {
     const response = await this.request(method, params, options)
     return response ? readResult(method, response) : { ok: false, code: 'unreachable', retryable: true }
   }

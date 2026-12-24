@@ -5,6 +5,28 @@ Versions follow [COMPATIBILITY.md](./COMPATIBILITY.md). 1.0.0 to 1.2.0 were neve
 For the record: up to 1.2.0 the package was called `@engramprotocol/channel-bridge-sdk`. From 1.3.0 on it is `@pandos.ai/plugin-sdk`; nothing
 is published under the earlier name.
 
+## 1.4.0
+
+Additions for channels with chats. A plugin built with 1.3.0 runs as before, and one built with 1.4.0 runs on an older Pandos: it is told there what it cannot use.
+
+**New**
+
+- **Files.** A message can bring a file that is no image, with its name: `kind: 'file'` and `name` of a `ThreadFile`. A `ChatAccount` can send one: `sendFile`.
+- **Groups.** A `ChatAccount` can join a group by an invitation: `joinGroup`. A group's message says so in `group`, with the member who wrote as its `sender`.
+- **Quotes.** `replyTo` is the message another one answers.
+- **Changes of a message**: `onChange` of a `ThreadListener` takes an edit, a deletion or a reaction. A message has an `id`, and its sender too, by which a change is
+  matched. Pandos keeps no text and no file of a deleted message, and wakes the task once for an edit of one it has read.
+- `accepts` of what `createThreads` gets: which of these the Pandos it runs in takes. An older one names none.
+- `chats.sendFile` and `chats.joinGroup` of the `PandosHost`. A Pandos from before them is answered for with the code `NOT_SUPPORTED`: nothing was done.
+- `MAX_FILE_BYTES`, the largest file that comes with a message or goes out to a chat: 10 MB.
+- `startTestChannel` has `changes`, `chats.sendFile` and `chats.joinGroup`, says in `chats.find` whether a chat is a group, and takes `accepts` to play an older Pandos.
+  `pandos` of `startTestTools` takes files and invitations, and plays an older Pandos for the next call with `next('older')`.
+
+**Look at your code where**
+
+- it lists every `kind` of a `ThreadFile`: `file` is a new one. Pandos gives a plugin no `ThreadFile`, so this is about helpers and tests of your own.
+- a test makes up the `chats` of a `PandosHost` by hand: it needs `sendFile` and `joinGroup` too.
+
 ## 1.3.0
 
 **New**

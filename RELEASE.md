@@ -9,8 +9,8 @@ A version on npm cannot be changed or used again. So the archive is reviewed fir
 1. Change by hand:
    - `version` in `packages/plugin-sdk/package.json`, and `SDK_VERSION` in its `src/sdk-version.ts`;
    - `CHANGELOG.md`: a part for the version;
-   - `COMPATIBILITY.md`: "For 1.3.0 that is still 1.2.0" names the version, and the first SDK that knows every field of a `plugin.json`. That
-     second one changes only with a new field. In a new 1.x.0, also the row 1.3.**x**;
+   - `COMPATIBILITY.md`: "For 1.4.0 that is still 1.2.0" names the version, and the first SDK that knows every field of a `plugin.json`. That
+     second one changes only with a new field. In a new 1.x.0, also the row 1.4.**x**;
    - `release/api.json`: a new or missing export, by the rules of `COMPATIBILITY.md`.
 2. `npm test`, then `npm run build && node scripts/pack.mjs --update`. It writes the version everywhere else: into `package-lock.json`, and into
    what the examples ask for, their lock files and the README of Field Notes. Read the diff and commit it.

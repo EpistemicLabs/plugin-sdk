@@ -1,10 +1,12 @@
 import { Socket } from 'net'
 import type { Readable, Writable } from 'stream'
 import type { AccountState } from './account-state'
-import { cursorOf, isWireMessage, MAX_FRAME_BYTES, MAX_STATE_ENTRIES, PROTOCOL_VERSION, toThreadRef, toWireMessage, toWireThread } from './channel-protocol'
+import { cursorOf, isWireMessage, MAX_FRAME_BYTES, MAX_NAME, MAX_STATE_ENTRIES, PROTOCOL_VERSION, toThreadRef, toWireChange, toWireMessage, toWireThread } from './channel-protocol'
 import type { ExpectedPlugin, MethodName, MethodResult, ParamsOf, RequestFrame, ResultOf, WireMessage } from './channel-protocol'
 import { isChatAccount } from './chats'
-import type { ChatAccount, ChatSendOutcome } from './chats'
+import type { ChatAccount, FileSendOutcome, GroupJoin } from './chats'
+import { HOST_FEATURES } from './adapter-context'
+import type { HostFeature } from './adapter-context'
 import { ChannelError, FramePeer, resultOf } from './frame-peer'
 import type { ThreadAccount, ThreadAdapter, ThreadListener, ThreadRead, ThreadRef } from './threads'
 
@@ -36,7 +38,15 @@ function hostState(host: FramePeer, account: string): AccountState {
   }
 }
 
-function listenerOf(host: FramePeer, account: string, log: (line: string) => void): ThreadListener {
+function listenerOf(host: FramePeer, account: string, log: (line: string) => void, accepts: readonly HostFeature[]): ThreadListener {
+  /** Refused for good, it is dropped: brought again it would hold up every one behind it. */
+  const outcomeOf = (what: string, answer: MethodResult<'message.deliver' | 'message.change'>) => {
+    if (!answer.ok && (answer.code === 'invalid_request' || answer.code === 'unknown_method')) {
+      log(`a ${what} was refused (${answer.code}) and dropped`)
+      return 'discarded'
+    }
+    return resultOf(answer).outcome
+  }
   return {
     async onConnected(signal) {
       resultOf(await host.ask('account.connected', { account }, { timeoutMs: CATCH_UP_TIMEOUT_MS, signal }))
@@ -45,14 +55,9 @@ function listenerOf(host: FramePeer, account: string, log: (line: string) => voi
       return resultOf(await host.ask('message.wanted', { account, thread: toWireThread(thread) })).wanted
     },
     async onMessage(message) {
-      const answer = await host.ask('message.deliver', { account, message: toWireMessage(message) })
-      // Refused for good: brought again it would hold up every message behind it.
-      if (!answer.ok && (answer.code === 'invalid_request' || answer.code === 'unknown_method')) {
-        log(`a message was refused (${answer.code}) and dropped`)
-        return 'discarded'
-      }
-      return resultOf(answer).outcome
+      return outcomeOf('message', await host.ask('message.deliver', { account, message: toWireMessage(message) }))
     },
+    ...(accepts.includes('changes') ? { onChange: async (change) => outcomeOf('change', await host.ask('message.change', { account, change: toWireChange(change) })) } : {}),
   }
 }
 
@@ -75,7 +80,8 @@ function pageOf({ messages, next }: Extract<ThreadRead, { kind: 'read' }>, after
   return { outcome: 'read', messages: page, next: passed < left.length ? left[passed - 1].cursor : next === undefined ? null : cursorOf(next) }
 }
 
-function sentAs(outcome: ChatSendOutcome): ResultOf<'message.send'> {
+/** What became of a file, or of a text, which fails for fewer reasons. */
+function sentAs(outcome: FileSendOutcome): ResultOf<'message.sendFile'> {
   if (outcome.kind === 'sent') {
     const at = cursorOf(outcome.ts)
     return { outcome: 'sent', thread: toWireThread(outcome.thread), messageId: at, cursor: at, ...(outcome.address ? { address: outcome.address } : {}) }
@@ -84,17 +90,31 @@ function sentAs(outcome: ChatSendOutcome): ResultOf<'message.send'> {
   return reason === 'outcome_unknown' ? { outcome: 'unknown' } : { outcome: 'not_sent', reason, retryable }
 }
 
+function joinedAs(join: GroupJoin): ResultOf<'group.join'> {
+  if (join.kind === 'failed') return join
+  const name = join.name.slice(0, MAX_NAME)
+  return join.kind === 'joined' ? { ...join, name, thread: toWireThread(join.thread) } : { ...join, name }
+}
+
 /** Answers what only a chat account can. */
 async function answerChat(account: ChatAccount, request: RequestFrame): Promise<unknown> {
   switch (request.method) {
     case 'message.send':
       // The text may have gone out before the adapter failed.
       return account.send(request.params.to, request.params.text).then(sentAs, () => ({ outcome: 'unknown' }))
+    case 'message.sendFile': {
+      if (!account.sendFile) throw new ChannelError('unknown_method', false)
+      const { to, caption, file } = request.params
+      return account.sendFile(to, { ...file, data: Uint8Array.from(Buffer.from(file.data, 'base64')) }, caption).then(sentAs, () => ({ outcome: 'unknown' }))
+    }
+    case 'group.join':
+      if (!account.joinGroup) throw new ChannelError('unknown_method', false)
+      return joinedAs(await account.joinGroup(request.params.invite))
     case 'chat.find': {
       const { to, ask } = request.params
       if (!ask) {
         const thread = await account.chatOf(to)
-        return thread ? { outcome: 'found', thread: toWireThread(thread), address: (await account.addressOf(thread)) || null } : { outcome: 'not_found' }
+        return thread ? { outcome: 'found', thread: toWireThread(thread), address: (await account.addressOf(thread)) || null, ...(thread.group ? { group: true } : {}) } : { outcome: 'not_found' }
       }
       const found = await account.lookup(to)
       if (found.kind === 'unavailable') throw new ChannelError(found.reason, found.retryable)
@@ -140,13 +160,14 @@ export function runChannelWorker<Config>(adapter: ThreadAdapter<Config>, self: E
     return { protocol: PROTOCOL_VERSION, pluginId: self.pluginId, version: self.version, capabilities: [...self.capabilities] }
   }
 
-  const open = ({ account: handle, settings, secrets, keeps = true }: ParamsOf<'account.open'>): void => {
+  const open = ({ account: handle, settings, secrets, keeps = true, accepts = [] }: ParamsOf<'account.open'>): void => {
     const config = adapter.configSchema.safeParse({ ...settings, ...secrets, type: adapter.type, accountId: handle, spaces: [] })
     if (!config.success || accounts.has(handle)) throw new ChannelError('invalid_request', false)
-    const account = adapter.createThreads(config.data, { accountId: handle, spaces: [], state: hostState(host, handle), keeps })
+    const taken = HOST_FEATURES.filter((feature) => accepts.includes(feature))
+    const account = adapter.createThreads(config.data, { accountId: handle, spaces: [], state: hostState(host, handle), keeps, accepts: taken })
     accounts.set(handle, { account, stop: () => undefined })
     try {
-      const listening = account.listen(listenerOf(host, handle, log))
+      const listening = account.listen(listenerOf(host, handle, log, taken))
       accounts.set(handle, { account, stop: () => listening.stop() })
     } catch (error) {
       accounts.delete(handle)

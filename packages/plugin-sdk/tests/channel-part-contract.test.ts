@@ -58,6 +58,32 @@ describe('a channel with a device link', () => {
     await channel.stop()
   })
 
+  it('hands over what changed in a message, to a host of today', async () => {
+    const channel = await startTestChannel({ manifest: chat, values: {}, link: pair })
+    await channel.chats.send('change', 'Saturday')
+    await vi.waitFor(() => expect(channel.changes).toHaveLength(1))
+    expect(channel.changes[0]).toMatchObject({ message: 'A', id: 'C1', kind: 'edited', text: 'Saturday' })
+    await channel.stop()
+    const before = await startTestChannel({ manifest: chat, values: {}, link: pair, accepts: ['files', 'groups'] })
+    await before.chats.send('change', 'Saturday')
+    expect(before.changes).toEqual([])
+    await before.stop()
+  }, 60_000)
+
+  it('is asked for chats, files and groups as Pandos asks, by a host of today and of before', async () => {
+    const group = { channelId: 'garden@group', threadTs: '' }
+    const channel = await startTestChannel({ manifest: chat, values: {}, link: pair })
+    expect(await channel.chats.sendFile('garden@group', { name: 'a.txt', mimeType: 'text/plain', data: Uint8Array.from([1, 2]) }, 'look')).toEqual({ kind: 'sent', thread: group, ts: 'a.txt/2/look', address: '' })
+    expect(await channel.chats.sendFile('garden@group', { name: 'a.exe', mimeType: 'application/x-msdownload', data: Uint8Array.from([1]) })).toEqual({ kind: 'failed', reason: 'file_not_allowed', retryable: false })
+    expect(await channel.chats.joinGroup('AbC')).toEqual({ kind: 'joined', thread: group, name: 'Garden', size: 3, already: false })
+    expect(await channel.chats.find('garden@group')).toEqual({ thread: group, address: null, group: true })
+    expect(await channel.chats.find('nobody')).toBeNull()
+    await channel.stop()
+    const before = await startTestChannel({ manifest: chat, values: {}, link: pair, accepts: [] })
+    expect(await before.chats.joinGroup('AbC')).toMatchObject({ kind: 'failed', reason: 'not_supported' })
+    await before.stop()
+  }, 60_000)
+
   it('ends when its link cannot be made', async () => {
     await expect(startTestChannel({ manifest: chat, values: {}, link: async () => { throw new Error('no phone') } })).rejects.toThrow('no phone')
   })

@@ -29,6 +29,25 @@ describe('the Pandos a tool server calls back', () => {
     ])
   })
 
+  it('takes a file for a chat and an invitation, and plays a Pandos from before them', async () => {
+    const file = { name: 'plan.txt', mimeType: 'text/plain', data: Buffer.from('Rain').toString('base64') }
+    expect(await text('sendFile', { to: '+49170', file, caption: 'as agreed' })).toEqual(['Sent.', false])
+    expect(await text('join', { invite: 'https://chat.example/AbC' })).toEqual(['Joined.', false])
+    const taken = [
+      { call: 'send-file', to: '+49170', file: { name: 'plan.txt', mimeType: 'text/plain', data: Uint8Array.from(Buffer.from('Rain')) }, caption: 'as agreed', sendId: expect.any(String) as string, sent: true },
+      { call: 'join-group', invite: 'https://chat.example/AbC' },
+    ]
+    expect(tools.pandos.calls).toEqual(taken)
+    for (const [tool, input] of [['sendFile', { to: '+49170', file }], ['join', { invite: 'x' }]] as const) {
+      tools.pandos.next('older')
+      expect(await text(tool, input)).toEqual([expect.stringContaining('This Pandos cannot'), true])
+    }
+    expect(tools.pandos.calls).toEqual(taken)
+    // It knows the calls there were before.
+    tools.pandos.next('older')
+    expect(await text('read', {})).toEqual(['No messages in the chat.', false])
+  })
+
   it('answers what the test tells it to', async () => {
     tools.pandos.answer('read', 'Kim: Is it raining?')
     tools.pandos.answer('send', 'That number is not there.', true)

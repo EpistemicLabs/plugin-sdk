@@ -2,8 +2,9 @@ import { createHash } from 'crypto'
 import { z } from 'zod'
 import { CHANNEL_CAPABILITIES } from './channel-capabilities'
 import type { ChannelCapability } from './channel-capabilities'
-import type { ChatSendOutcome, LinkState } from './chats'
-import type { ThreadMessage, ThreadRef } from './threads'
+import { MAX_FILE_BYTES } from './chats'
+import type { ChatSendOutcome, FileSendOutcome, GroupJoin, LinkState } from './chats'
+import type { MessageChange, ThreadMessage, ThreadRef } from './threads'
 import { cursorSchema as cursor, MAX_CURSOR, providerIdSchema as providerId } from './wire-ids'
 
 /**
@@ -26,9 +27,7 @@ import { cursorSchema as cursor, MAX_CURSOR, providerIdSchema as providerId } fr
 
 export const PROTOCOL_VERSION = 1
 
-/** The largest image that goes along with a message. */
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-/** Room for one such image in base64 and the text beside it. */
+/** Room for one such file in base64 and the text beside it. */
 export const MAX_FRAME_BYTES = 16 * 1024 * 1024
 
 /** The most entries one `state.get` asks for and any record holds: reading more would hold up everything else. */
@@ -38,10 +37,16 @@ export const MAX_STATE_WRITE = 100_000
 
 const LINK_STATES = ['unlinked', 'linking', 'connecting', 'connected', 'logged_out', 'replaced'] as const satisfies readonly LinkState[]
 
-const MAX_NAME = 200
+export const MAX_NAME = 200
 const MAX_TEXT = 200_000
 const MAX_MIME_TYPE = 100
+/** What a provider lets a caption have, and room to spare. */
+const MAX_CAPTION = 4_096
 const MAX_ORIGINAL = 4_000
+/** A quote says which message is meant; it is no second copy of it. */
+const MAX_QUOTE = 1_000
+/** Several signs can make one emoji; a longer one is refused, as a part of it is another. */
+const MAX_EMOJI = 64
 
 const NOTHING = z.object({})
 const handle = z.string().min(1).max(100)
@@ -53,7 +58,9 @@ const record = <V extends z.ZodType>(key: z.ZodString, value: V, most = MAX_STAT
   .pipe(z.record(key, value))
 const values = record(z.string().max(64), z.string())
 
+const senderKind = z.enum(['self', 'member', 'guest', 'external', 'bot', 'unknown', 'contact'])
 const threadSchema = z.object({ conversationId: providerId, /** null: the conversation has no threads. */ threadId: providerId.nullable() })
+const senderSchema = z.object({ kind: senderKind, name: z.string().max(MAX_NAME), address: address.optional(), id: providerId.optional() })
 const messageSchema = z
   .object({
     thread: threadSchema,
@@ -61,17 +68,29 @@ const messageSchema = z
     cursor,
     /** The message's id where it could not be the cursor as it is: a Pandos of before the protocol kept such a message under it. */
     original: z.string().max(MAX_ORIGINAL).optional(),
-    sender: z.object({ kind: z.enum(['self', 'member', 'guest', 'external', 'bot', 'unknown', 'contact']), name: z.string().max(MAX_NAME), address: address.optional() }),
+    sender: senderSchema,
     /** Untrusted text from outside. */
     text: z.string().max(MAX_TEXT),
     /** One, so a message always fits a frame. */
-    files: z.array(z.object({ kind: z.literal('image'), mimeType: z.string().max(MAX_MIME_TYPE), data: base64 })).max(1).optional(),
+    files: z.array(z.object({ kind: z.enum(['image', 'file']), mimeType: z.string().max(MAX_MIME_TYPE), name: z.string().min(1).max(MAX_NAME).optional(), data: base64 })).max(1).optional(),
+    group: z.object({ name: z.string().max(MAX_NAME) }).optional(),
+    replyTo: z.object({ sender: z.object({ kind: senderKind, address: address.optional() }), text: z.string().max(MAX_QUOTE) }).optional(),
   })
   // The bridge keeps files of chats only: refused here, they are not lost after an answer that says `stored`.
   .refine((message) => !message.files?.length || message.thread.threadId === null, 'files come in conversations without threads')
 export type WireMessage = z.infer<typeof messageSchema>
 /** Whether the other side would take the message. */
 export const isWireMessage = (message: WireMessage): boolean => messageSchema.safeParse(message).success
+
+const changed = { thread: threadSchema, messageId: providerId, changeId: providerId, at: z.int().positive(), by: senderSchema, admin: z.literal(true).optional(), group: z.literal(true).optional() }
+const changeSchema = z.discriminatedUnion('kind', [
+  z.object({ ...changed, kind: z.literal('edited'), text: z.string().max(MAX_TEXT) }),
+  z.object({ ...changed, kind: z.literal('deleted') }),
+  z.object({ ...changed, kind: z.literal('reaction'), emoji: z.string().max(MAX_EMOJI) }),
+])
+export type WireChange = z.infer<typeof changeSchema>
+
+const groupSize = z.int().nonnegative().optional()
 
 const linkStatusSchema = z
   .object({
@@ -81,6 +100,11 @@ const linkStatusSchema = z
     phone: z.string().max(40).optional(),
   })
   .refine(({ state, qr, pairingCode }) => state === 'linking' || (qr === undefined && pairingCode === undefined), 'a code only while linking')
+
+/** What every send may answer; `message.sendFile` has two reasons more. */
+const sentSchema = z.object({ outcome: z.literal('sent'), thread: threadSchema, messageId: providerId, cursor, address: address.optional() })
+const unknownSchema = z.object({ outcome: z.literal('unknown') })
+const notSent = z.enum(['not_on_channel', 'invalid_recipient', 'not_connected', 'logged_out', 'unreachable'])
 
 const method = <P extends z.ZodType, R extends z.ZodType>(params: P, result: R) => ({ params, result })
 
@@ -92,9 +116,10 @@ const hostMethods = {
   ),
   /**
    * Answered once the account can be used; it connects on its own after. `keeps` false: whatever it brings now is dropped
-   * (it is on nowhere, or may hand over nothing), so the plugin writes no message down for later; true when left out.
+   * (it is on nowhere, or may hand over nothing), so the plugin writes no message down for later; true when left out. `accepts`:
+   * what it takes beside texts and images (HOST_FEATURES); a name the plugin does not know says nothing to it.
    */
-  'account.open': method(z.object({ account: handle, settings: values, secrets: values, keeps: z.boolean().optional() }), NOTHING),
+  'account.open': method(z.object({ account: handle, settings: values, secrets: values, keeps: z.boolean().optional(), accepts: z.array(z.string().max(40)).max(50).optional() }), NOTHING),
   'account.close': method(z.object({ account: handle }), NOTHING),
   /**
    * The messages after a cursor, or from the start (null), oldest first, as many as fit a frame. `next`: where to go on,
@@ -114,17 +139,27 @@ const hostMethods = {
   'account.identity': method(z.object({ account: handle }), z.object({ identity: z.string().min(1).max(500) })),
   'message.send': method(
     z.object({ account: handle, to: address, text: z.string().min(1).max(200_000) }),
-    z.discriminatedUnion('outcome', [
-      z.object({ outcome: z.literal('sent'), thread: threadSchema, messageId: providerId, cursor, address: address.optional() }),
-      z.object({ outcome: z.literal('not_sent'), reason: z.enum(['not_on_channel', 'invalid_recipient', 'not_connected', 'logged_out', 'unreachable']), retryable: z.boolean() }),
-      z.object({ outcome: z.literal('unknown') }),
+    z.discriminatedUnion('outcome', [sentSchema, z.object({ outcome: z.literal('not_sent'), reason: notSent, retryable: z.boolean() }), unknownSchema]),
+  ),
+  /** The same with a file, asked once too. A plugin that sends none does not know the method, and nothing went out. */
+  'message.sendFile': method(
+    z.object({ account: handle, to: address, caption: z.string().max(MAX_CAPTION), file: z.object({ name: z.string().min(1).max(MAX_NAME), mimeType: z.string().max(MAX_MIME_TYPE), data: base64 }) }),
+    z.discriminatedUnion('outcome', [sentSchema, z.object({ outcome: z.literal('not_sent'), reason: z.enum([...notSent.options, 'file_not_allowed', 'not_supported']), retryable: z.boolean() }), unknownSchema]),
+  ),
+  /** Joins the group of an invitation. Asked twice, it joins once. A plugin without groups does not know the method. */
+  'group.join': method(
+    z.object({ account: handle, invite: z.string().min(1).max(500) }),
+    z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('joined'), thread: threadSchema, name: z.string().max(MAX_NAME), size: groupSize, already: z.boolean() }),
+      z.object({ kind: z.literal('waiting'), name: z.string().max(MAX_NAME), size: groupSize }),
+      z.object({ kind: z.literal('failed'), reason: z.enum(['invalid_invite', 'not_connected', 'logged_out', 'unreachable', 'not_supported']), retryable: z.boolean() }),
     ]),
   ),
-  /** The chat of an address; `ask`: also whether the provider knows it. */
+  /** The chat of an address; `ask`: also whether the provider knows it; `group`: it is one with several people. */
   'chat.find': method(
     z.object({ account: handle, to: address, ask: z.boolean() }),
     z.discriminatedUnion('outcome', [
-      z.object({ outcome: z.literal('found'), thread: threadSchema, address: address.nullable() }),
+      z.object({ outcome: z.literal('found'), thread: threadSchema, address: address.nullable(), group: z.literal(true).optional() }),
       z.object({ outcome: z.literal('not_found') }),
     ]),
   ),
@@ -151,6 +186,8 @@ const pluginMethods = {
   'message.wanted': method(z.object({ account: handle, thread: threadSchema }), z.object({ wanted: z.boolean() })),
   /** `stored`: Pandos has it; `discarded`: it was dropped for good, as nobody waits for it, it may not be taken, or it could not be kept. Either way the provider may be told. An error is neither. */
   'message.deliver': method(z.object({ account: handle, message: messageSchema }), z.object({ outcome: z.enum(['stored', 'discarded']) })),
+  /** The same for a change of a message, for a host that accepts `changes`; `discarded` also when the message is not there or may not be changed by whoever did it. */
+  'message.change': method(z.object({ account: handle, change: changeSchema }), z.object({ outcome: z.enum(['stored', 'discarded']) })),
 } as const
 
 const METHODS = { ...hostMethods, ...pluginMethods }
@@ -223,8 +260,8 @@ export type MethodResult<M extends MethodName> = { ok: true; result: ResultOf<M>
 
 const BAD_ANSWER = { ok: false, code: 'bad_answer', retryable: false } as const
 
-/** The answer to a request of `name`; one of another shape counts as a bad answer. A send has its own (readSendOutcome). */
-export function readResult<M extends Exclude<MethodName, 'message.send'>>(name: M, response: ResponseFrame): MethodResult<M> {
+/** The answer to a request of `name`; one of another shape counts as a bad answer. A send has its own (readSendOutcome, readFileSendOutcome). */
+export function readResult<M extends Exclude<MethodName, 'message.send' | 'message.sendFile'>>(name: M, response: ResponseFrame): MethodResult<M> {
   if (!response.ok) return { ok: false, ...response.error }
   const result = METHODS[name].result.safeParse(response.result)
   return result.success ? { ok: true, result: result.data as ResultOf<M> } : BAD_ANSWER
@@ -240,10 +277,28 @@ export function readSendOutcome(response: ResponseFrame | null): ResultOf<'messa
 }
 
 /** The same as a chat account says it. A message whose outcome is unknown is not tried again: it may have arrived. */
-export function toChatSendOutcome(sent: ResultOf<'message.send'>): ChatSendOutcome {
+export function toChatSendOutcome(sent: ResultOf<'message.send'>): ChatSendOutcome
+export function toChatSendOutcome(sent: ResultOf<'message.sendFile'>): FileSendOutcome
+export function toChatSendOutcome(sent: ResultOf<'message.sendFile'>): FileSendOutcome {
   if (sent.outcome === 'sent') return { kind: 'sent', thread: toThreadRef(sent.thread), ts: sent.cursor, address: sent.address ?? '' }
   if (sent.outcome === 'not_sent') return { kind: 'failed', reason: sent.reason, retryable: sent.retryable }
   return { kind: 'failed', reason: 'outcome_unknown', retryable: false }
+}
+
+/** What became of a file. A plugin that does not know the method, or refuses what it was asked, sent nothing. */
+export function readFileSendOutcome(response: ResponseFrame | null): ResultOf<'message.sendFile'> {
+  if (response?.ok === false && (response.error.code === 'unknown_method' || response.error.code === 'invalid_request')) {
+    return { outcome: 'not_sent', reason: response.error.code === 'unknown_method' ? 'not_supported' : 'file_not_allowed', retryable: false }
+  }
+  const read = response?.ok ? METHODS['message.sendFile'].result.safeParse(response.result) : null
+  return read?.success ? read.data : { outcome: 'unknown' }
+}
+
+/** What came of `group.join`. Without an answer it is not known, and asking again is safe: it joins once; `retryable` false when that would not help. */
+export function readGroupJoin(response: ResponseFrame | null): GroupJoin {
+  const read = response && readResult('group.join', response)
+  if (read?.ok) return read.result.kind === 'joined' ? { ...read.result, thread: toThreadRef(read.result.thread) } : read.result
+  return read?.code === 'unknown_method' ? { kind: 'failed', reason: 'not_supported', retryable: false } : { kind: 'failed', reason: 'unreachable', retryable: read?.retryable ?? true }
 }
 
 /** Where a thread is read from: after the last message seen, or from the start when none was (`''` in the bridge). */
@@ -299,23 +354,34 @@ export function cursorOf(ts: string): string {
 export const toWireThread = ({ channelId, threadTs }: ThreadRef): WireMessage['thread'] => ({ conversationId: channelId, threadId: threadTs === '' ? null : threadTs })
 export const toThreadRef = ({ conversationId, threadId }: WireMessage['thread']): ThreadRef => ({ channelId: conversationId, threadTs: threadId ?? '' })
 
+/** An id as its channel has it, when the wire takes it. */
+const idOf = (id: string | undefined): string | undefined => providerId.safeParse(id).data
+
+function toWireSender({ id: given, name, ...sender }: ThreadMessage['sender']): WireMessage['sender'] {
+  const id = idOf(given)
+  return { ...sender, name: name.slice(0, MAX_NAME), ...(id === undefined ? {} : { id }) }
+}
+
 /**
- * A message of an adapter in this process as it goes over the wire; its `ts` is both its id and its place in the order.
+ * A message of an adapter in this process as it goes over the wire; its `ts` is its place in the order, and its id when it has no other.
  * What its sender made too long or too large is cut or left out, and the text says so: refused, it would never arrive.
  */
 export function toWireMessage(message: ThreadMessage): WireMessage {
-  const files = message.files?.filter(({ data }) => data.length <= MAX_IMAGE_BYTES).slice(0, 1)
+  const files = message.files?.filter(({ data }) => data.length <= MAX_FILE_BYTES).slice(0, 1)
   const left = (message.files?.length ?? 0) - (files?.length ?? 0)
-  const note = left === 0 ? '' : `[${left} image${left === 1 ? '' : 's'} left out]`
+  const what = message.files?.every(({ kind }) => kind === 'image') ? 'image' : 'file'
+  const note = left === 0 ? '' : `[${left} ${what}${left === 1 ? '' : 's'} left out]`
   const at = cursorOf(message.ts)
   return {
     thread: toWireThread(message.thread),
-    messageId: at,
+    messageId: message.id === undefined ? at : (idOf(message.id) ?? cursorOf(message.id)),
     cursor: at,
     ...(at !== message.ts && message.ts.length <= MAX_ORIGINAL ? { original: message.ts } : {}),
-    sender: { ...message.sender, name: message.sender.name.slice(0, MAX_NAME) },
+    sender: toWireSender(message.sender),
     text: [cutTo(message.text, note ? MAX_TEXT - note.length - 1 : MAX_TEXT), note].filter(Boolean).join('\n'),
-    ...(files?.length ? { files: files.map(({ data, mimeType, ...file }) => ({ ...file, mimeType: mimeType.slice(0, MAX_MIME_TYPE), data: Buffer.from(data).toString('base64') })) } : {}),
+    ...(files?.length ? { files: files.map(({ data, mimeType, name, ...file }) => ({ ...file, mimeType: mimeType.slice(0, MAX_MIME_TYPE), ...(name ? { name: name.slice(0, MAX_NAME) } : {}), data: Buffer.from(data).toString('base64') })) } : {}),
+    ...(message.group ? { group: { name: message.group.name.slice(0, MAX_NAME) } } : {}),
+    ...(message.replyTo ? { replyTo: { ...message.replyTo, text: cutTo(message.replyTo.text, MAX_QUOTE) } } : {}),
   }
 }
 
@@ -324,10 +390,29 @@ export function toThreadMessage(message: WireMessage): ThreadMessage {
   return {
     thread: toThreadRef(message.thread),
     ts: message.cursor,
+    ...(message.messageId === message.cursor ? {} : { id: message.messageId }),
     // Only what the cursor was made of: two messages could else be kept as one.
     ...(message.original !== undefined && cursorOf(message.original) === message.cursor ? { original: message.original } : {}),
     sender: message.sender,
     text: message.text,
     ...(message.files ? { files: message.files.map(({ data, ...file }) => ({ ...file, data: Uint8Array.from(Buffer.from(data, 'base64')) })) } : {}),
+    ...(message.group ? { group: message.group } : {}),
+    ...(message.replyTo ? { replyTo: message.replyTo } : {}),
   }
+}
+
+/** A change of an adapter in this process as it goes over the wire. A time that is none counts as now: refused, the change would be lost. */
+export function toWireChange(change: MessageChange): WireChange {
+  const at = Math.trunc(change.at)
+  const what = {
+    thread: toWireThread(change.thread), messageId: idOf(change.message) ?? cursorOf(change.message), changeId: idOf(change.id) ?? cursorOf(change.id),
+    at: Number.isSafeInteger(at) && at > 0 ? at : Date.now(), by: toWireSender(change.by), ...(change.admin ? { admin: change.admin } : {}), ...(change.group ? { group: change.group } : {}),
+  }
+  if (change.kind === 'edited') return { ...what, kind: 'edited', text: cutTo(change.text, MAX_TEXT) }
+  return change.kind === 'deleted' ? { ...what, kind: 'deleted' } : { ...what, kind: 'reaction', emoji: change.emoji }
+}
+
+/** A change from the wire as the bridge takes it. */
+export function toMessageChange({ thread, messageId, changeId, ...change }: WireChange): MessageChange {
+  return { ...change, thread: toThreadRef(thread), message: messageId, id: changeId }
 }

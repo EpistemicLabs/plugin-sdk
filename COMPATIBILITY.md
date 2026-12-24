@@ -15,10 +15,12 @@ CI tests Node 22 and 24 on Linux. **Not tested by us: Node 26, macOS and Windows
 A plugin holds the SDK it was built with, so a new version of the SDK changes nothing in it. Pandos has an SDK of its own inside. It
 starts a plugin when that version is within the plugin's `engines.sdk`, and the two share a version of the channel protocol. So:
 
-- `min` is the first SDK that knows the fields your `plugin.json` has, not the one you build with. For 1.3.0 that is still 1.2.0.
+- `min` is the first SDK that knows the fields your `plugin.json` has, not the one you build with. For 1.4.0 that is still 1.2.0.
 - `"below": "2.0.0"` holds for every 1.x.
 - What an older Pandos does not know, it does not ask for. `identity()` of a channel is such a thing: without it on both sides, no thread of a
   replaced sign-in goes over to the new one.
+- What it does not take, it does not say in `accepts` of a channel's context: files that are no image, messages of groups, and changes of
+  messages. `chats.sendFile` and `chats.joinGroup` of a tool answer `NOT_SUPPORTED` there.
 
 ## Versions
 
@@ -29,7 +31,7 @@ and `port` of `serveSharedPlugin`, and the second argument of `pandosHost`. Pand
 
 | Version | May |
 | --- | --- |
-| 1.3.**x** | fix what does not do what the README says |
+| 1.4.**x** | fix what does not do what the README says |
 | 1.**x**.0 | add: a function, an optional field or option, a grant, a value in an answer. Code that handles an answer keeps a branch for one it does not know |
 | **x**.0.0 | take away or change what was promised |
 

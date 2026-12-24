@@ -4,11 +4,12 @@ import { z } from 'zod'
 import { decodeFrame, encodeFrame } from '../src/channel-protocol'
 import { FramePeer } from '../src/frame-peer'
 import type { FramePeerOptions } from '../src/frame-peer'
+import { toWireChange } from '../src/channel-protocol'
 import { runChannelWorker } from '../src/channel-worker'
 import { memoryAccountState } from '../src/testing'
 import type { AdapterContext } from '../src/adapter-context'
-import type { ChatAccount, ChatSendOutcome } from '../src/chats'
-import type { ThreadAccount, ThreadAdapter, ThreadListener, ThreadMessage, ThreadRead } from '../src/threads'
+import type { ChatAccount, ChatSendOutcome, FileSendOutcome, GroupJoin, OutgoingFile } from '../src/chats'
+import type { MessageChange, ThreadAccount, ThreadAdapter, ThreadListener, ThreadMessage, ThreadRead } from '../src/threads'
 
 const INFO = { pluginId: 'field-notes', version: '0.3.0', protocols: [1], capabilities: ['threads' as const] }
 const thread = { channelId: 'room/7', threadTs: 'n-900' }
@@ -71,6 +72,15 @@ describe('runChannelWorker', () => {
     expect(seen.context).toMatchObject({ keeps: false })
   })
 
+  it('says to its adapter what the host accepts, and only what this contract knows', async () => {
+    const { adapter, seen } = scripted()
+    const { open, host } = start(adapter)
+    await open()
+    expect(seen.context?.accepts).toEqual([])
+    await host.ask('account.open', { account: 'h-2', settings: {}, secrets: { apiKey: 'placeholder' }, accepts: ['holograms', 'groups', 'files'] })
+    expect(seen.context?.accepts).toEqual(['files', 'groups'])
+  })
+
   it('refuses values its adapter cannot use, without naming them', async () => {
     const { open } = start(scripted().adapter)
     expect(await open({ apiKey: 'x' })).toEqual({ ok: false, code: 'invalid_request', retryable: false })
@@ -131,6 +141,34 @@ describe('runChannelWorker', () => {
     await open()
     // An image in a thread: no frame of the contract.
     await expect(seen.listener!.onMessage({ ...message('0001'), files: [{ kind: 'image', mimeType: 'image/png', data: Uint8Array.from([1]) }] })).resolves.toBe('discarded')
+  })
+
+  describe('of a message that changed', () => {
+    const change: MessageChange = { thread, message: '0001', id: 'c-1', at: 1_764_480_001_000, by: { kind: 'member', name: 'Kim' }, kind: 'edited', text: 'Saturday' }
+    const opened = async (accepts: string[], handle?: FramePeerOptions['handle']) => {
+      const { adapter, seen } = scripted()
+      const { host } = start(adapter, handle)
+      await host.ask('account.open', { account: 'h-1', settings: {}, secrets: { apiKey: 'placeholder' }, accepts })
+      return seen
+    }
+
+    it('tells a host that takes it, and hears what became of it', async () => {
+      const got: unknown[] = []
+      const seen = await opened(['changes'], async (request) => { got.push([request.method, request.params]); return { outcome: 'stored' } })
+      expect(seen.context?.accepts).toEqual(['changes'])
+      expect(await seen.listener!.onChange!(change)).toBe('stored')
+      expect(got).toEqual([['message.change', { account: 'h-1', change: toWireChange(change) }]])
+    })
+
+    it('has nobody to tell at a host of before', async () => {
+      expect((await opened(['files', 'groups'])).listener!.onChange).toBeUndefined()
+    })
+
+    it('drops one the host refuses for good, and brings one again that it could not take now', async () => {
+      const seen = await opened(['changes'], async () => { throw new Error('disk full') })
+      await expect(seen.listener!.onChange!({ ...change, kind: 'reaction', emoji: 'x'.repeat(65) })).resolves.toBe('discarded')
+      await expect(seen.listener!.onChange!(change)).rejects.toThrow()
+    })
   })
 
   it('keeps its state with the host', async () => {
@@ -292,6 +330,59 @@ describe('a worker for chats', () => {
     ['a send that threw', new Error('socket closed'), { outcome: 'unknown' }],
   ])('says what became of %s', async (_what, outcome, result) => {
     expect(await sending(outcome)).toMatchObject({ ok: true, result })
+  })
+
+  const file = { name: 'plan.pdf', mimeType: 'application/pdf' }
+  const withFiles = async (sendFile: ChatAccount['sendFile']) => {
+    const { adapter } = chats(new Error('unused'))
+    const { createThreads } = adapter
+    adapter.createThreads = (config, context) => ({ ...createThreads(config, context), ...(sendFile ? { sendFile } : {}) })
+    const { open, host } = start(adapter, undefined, info)
+    await open()
+    return host.request('message.sendFile', { account: 'h-1', to: '+4915550000', caption: 'the plan', file: { ...file, data: 'AQID' } })
+  }
+
+  it('hands a file to the adapter as bytes, with its name and caption', async () => {
+    const got: [string, OutgoingFile, string][] = []
+    expect(await withFiles(async (...asked) => { got.push(asked); return { kind: 'sent', thread: chat, ts: '1.A', address: '+4915550000' } })).toMatchObject({ ok: true, result: { outcome: 'sent', messageId: '1.A', address: '+4915550000' } })
+    expect(got).toEqual([['+4915550000', { ...file, data: Uint8Array.from([1, 2, 3]) }, 'the plan']])
+  })
+
+  it.each<[string, FileSendOutcome | Error, object]>([
+    ['a file the channel does not send', { kind: 'failed', reason: 'file_not_allowed', retryable: false }, { outcome: 'not_sent', reason: 'file_not_allowed', retryable: false }],
+    ['one nobody knows of', { kind: 'failed', reason: 'outcome_unknown', retryable: false }, { outcome: 'unknown' }],
+    ['one whose send threw', new Error('socket closed'), { outcome: 'unknown' }],
+  ])('says what became of %s', async (_what, outcome, result) => {
+    expect(await withFiles(async () => { if (outcome instanceof Error) throw outcome; return outcome })).toMatchObject({ ok: true, result })
+  })
+
+  it('knows neither files nor groups when its adapter has none', async () => {
+    expect(await withFiles(undefined)).toMatchObject({ ok: false, error: { code: 'unknown_method' } })
+    const { open, host } = start(chats(new Error('unused')).adapter, undefined, info)
+    await open()
+    expect(await host.ask('group.join', { account: 'h-1', invite: 'https://chat.example/AbC' })).toMatchObject({ ok: false, code: 'unknown_method' })
+  })
+
+  it.each<[string, GroupJoin, object]>([
+    ['joined', { kind: 'joined', thread: { channelId: '1203@group', threadTs: '' }, name: 'g'.repeat(300), size: 12, already: false }, { kind: 'joined', thread: { conversationId: '1203@group', threadId: null }, name: 'g'.repeat(200), size: 12, already: false }],
+    ['waiting', { kind: 'waiting', name: 'g'.repeat(300) }, { kind: 'waiting', name: 'g'.repeat(200) }],
+    ['refused', { kind: 'failed', reason: 'invalid_invite', retryable: false }, { kind: 'failed', reason: 'invalid_invite', retryable: false }],
+  ])('says what came of joining a group: %s', async (_what, join, result) => {
+    const { adapter } = chats(new Error('unused'))
+    const { createThreads } = adapter
+    const invites: string[] = []
+    adapter.createThreads = (config, context) => ({ ...createThreads(config, context), joinGroup: async (invite: string) => { invites.push(invite); return join } })
+    const { open, host } = start(adapter, undefined, info)
+    await open()
+    expect(await host.ask('group.join', { account: 'h-1', invite: 'https://chat.example/AbC' })).toEqual({ ok: true, result })
+    expect(invites).toEqual(['https://chat.example/AbC'])
+  })
+
+  it('says that a chat is a group', async () => {
+    const { adapter } = scripted({ keepsUnlinked: true, chatOf: () => ({ channelId: '1203@group', threadTs: '', group: true }), addressOf: () => null })
+    const { open, host } = start(adapter, undefined, info)
+    await open()
+    expect(await host.ask('chat.find', { account: 'h-1', to: '1203@group', ask: false })).toEqual({ ok: true, result: { outcome: 'found', thread: { conversationId: '1203@group', threadId: null }, address: null, group: true } })
   })
 
   it('finds a chat with and without asking the provider, and links the device', async () => {

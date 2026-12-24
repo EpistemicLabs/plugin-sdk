@@ -1,7 +1,9 @@
-// A channel with chats that connects once a made-up phone is linked, and keeps its link.
+// A channel with chats that connects once a made-up phone is linked, and keeps its link. It has one group and sends text files.
 const { runChannelPlugin } = require('../../../dist/index.js')
 
-function createThreads(_config, { accountId, spaces, state }) {
+const GROUP = { channelId: 'garden@group', threadTs: '' }
+
+function createThreads(_config, { accountId, spaces, state, accepts = [] }) {
   let listener = null
   // Until it is known whether it holds a link.
   let status = { state: 'connecting' }
@@ -20,15 +22,21 @@ function createThreads(_config, { accountId, spaces, state }) {
       return { stop: () => undefined }
     },
     readThread: async () => ({ kind: 'read', messages: [] }),
-    chatOf: (to) => (to.startsWith('+') ? { channelId: to, threadTs: '' } : null),
-    addressOf: ({ channelId }) => channelId,
+    chatOf: (to) => (to === GROUP.channelId ? { ...GROUP, group: true } : to.startsWith('+') ? { channelId: to, threadTs: '' } : null),
+    addressOf: ({ channelId }) => (channelId === GROUP.channelId ? null : channelId),
+    // A text to `change` comes back as an edit of the message A.
     send: async (to, text) => {
+      if (to === 'change') await listener.onChange?.({ thread: GROUP, message: 'A', id: 'C1', at: Date.now(), by: { kind: 'self', name: 'you' }, kind: 'edited', text })
       if (status.state !== 'connected') return { kind: 'failed', reason: 'not_connected', retryable: true }
       if (!to.startsWith('+')) return { kind: 'failed', reason: 'invalid_recipient', retryable: false }
       // The service took it, and something broke after.
       if (text === 'breaks') throw new Error('no answer')
       return { kind: 'sent', thread: { channelId: to, threadTs: '' }, ts: '0001', address: to }
     },
+    sendFile: async (to, { name, mimeType, data }, caption) => (mimeType === 'text/plain'
+      ? { kind: 'sent', thread: { channelId: to, threadTs: '' }, ts: `${name}/${data.length}/${caption}`, address: '' }
+      : { kind: 'failed', reason: 'file_not_allowed', retryable: false }),
+    joinGroup: async () => (accepts.includes('groups') ? { kind: 'joined', thread: GROUP, name: 'Garden', size: 3, already: false } : { kind: 'failed', reason: 'not_supported', retryable: false }),
     lookup: async () => ({ kind: 'not_on_channel' }),
     link: {
       status: () => status,
