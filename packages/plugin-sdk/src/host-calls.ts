@@ -83,7 +83,7 @@ const NO_TOKEN = {
   access_revoked: { status: 409, code: 'ACCESS_REVOKED', message: 'The sign-in is no longer valid: the user signs in again in Settings › Plugins.' },
   unreachable: { status: 503, code: 'UNREACHABLE', message: 'The provider cannot be reached now.' },
   rate_limited: { status: 429, code: 'RATE_LIMITED', message: 'The provider takes no more requests now.' },
-  bad_answer: { status: 502, code: 'BAD_ANSWER', message: 'The provider gave no token.' },
+  bad_answer: { status: 424, code: 'BAD_ANSWER', message: 'The provider gave no token.' },
 } as const satisfies Record<ChannelUnavailable['reason'], Refusal>
 /** Why there is no access token, as the answer to its path; read back by `unavailableFrom`. */
 export const noToken = ({ reason, retryable }: Pick<ChannelUnavailable, 'reason' | 'retryable'>): Refusal & { retryable: boolean } => ({ ...NO_TOKEN[reason], retryable })
