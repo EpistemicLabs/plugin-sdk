@@ -96,7 +96,7 @@ export interface PandosHost {
     /**
      * Has the replies in a thread that is there already reach the caller's task and wake it, without sending anything. It is
      * named as in the receipt of a message sent there; replies count from `cursor`, so give that of the last message the
-     * caller has seen. Check first that the sign-in can read the thread.
+     * caller has seen. Check first that the sign-in can read the thread. One that another open task has, or a task of another space, stays there: the answer says so (`isError`).
      */
     link(caller: HostCaller, thread: Pick<SendReceipt, 'conversationId' | 'threadId' | 'cursor' | 'url'>): Promise<ChatAnswer>
   }

@@ -429,7 +429,8 @@ A call of `chats` or `threads` gives `{ outcome, code, text, isError }`. `text` 
 done; `code` says why) or `unknown`: no clear answer came.
 
 `threads.link` names the thread as a send receipt does. Replies count from `cursor`: give the cursor of the last message the agent has seen, and read
-the thread first, so that nothing is linked the sign-in cannot read.
+the thread first, so that nothing is linked the sign-in cannot read. A thread another open task has, or a task of another space, stays where it is, and the
+answer says so with `isError`. Only a message sent in it brings the replies to the task that sent it.
 
 `saveFile` gives `saved` with `path`, `name` and `size`. `name` can differ from the one you sent: Pandos keeps the last part of a path, takes out
 what a file name cannot hold, and shortens a long one. It gives `refused` with `status` and `code` when nothing was stored. Else it gives
