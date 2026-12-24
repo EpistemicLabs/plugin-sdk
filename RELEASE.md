@@ -47,7 +47,7 @@ A trusted publisher that is set up and not used expires after two days. So it is
 2. Set it up, logged in as an owner:
 
    ```
-   npm trust github @pandos.ai/plugin-sdk --file release.yml --repo EpistemicLabs/plugin-sdk --env npm --allow-publish
+   npm trust github @pandos.ai/plugin-sdk --file release.yml --repo pandos-ai/plugin-sdk --env npm --allow-publish
    ```
 
 3. Run the `release` workflow within two days. It has to publish the new version: a run that finds the version on npm already publishes
