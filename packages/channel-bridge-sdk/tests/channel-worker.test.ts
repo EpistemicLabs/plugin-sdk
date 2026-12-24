@@ -5,7 +5,7 @@ import { FramePeer } from '../src/frame-peer'
 import type { FramePeerOptions } from '../src/frame-peer'
 import { runChannelWorker } from '../src/channel-worker'
 import { memoryAccountState } from '../src/testing'
-import type { AdapterContext } from '../src/adapter'
+import type { AdapterContext } from '../src/adapter-context'
 import type { ChatAccount, ChatSendOutcome } from '../src/chats'
 import type { ThreadAccount, ThreadAdapter, ThreadListener, ThreadMessage, ThreadRead } from '../src/threads'
 
@@ -93,6 +93,35 @@ describe('runChannelWorker', () => {
     fail = false
     await seen.listener!.onMessage(message('0001'))
     expect(asked).toEqual(['account.connected', 'message.wanted', 'message.deliver', 'message.deliver'])
+  })
+
+  it('stops waiting to be caught up when the connection is over, and tells the host so', async () => {
+    const { adapter, seen } = scripted()
+    const signals: AbortSignal[] = []
+    let answer = (): void => undefined
+    const { open } = start(adapter, (request, signal) => {
+      if (request.method !== 'account.connected') return Promise.resolve({})
+      signals.push(signal)
+      return new Promise((done) => { answer = () => done({}) })
+    })
+    await open()
+    const over = new AbortController()
+    const started = Date.now()
+    const first = seen.listener!.onConnected(over.signal)
+    first.catch(() => undefined)
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    over.abort()
+    await expect(first).rejects.toThrow()
+    expect(Date.now() - started).toBeLessThan(1000)
+    await vi.waitFor(() => expect(signals[0].aborted).toBe(true))
+    // The next connection is caught up on its own.
+    const second = seen.listener!.onConnected(new AbortController().signal)
+    await vi.waitFor(() => expect(signals).toHaveLength(2))
+    answer()
+    await expect(second).resolves.toBeUndefined()
+    // One that is over before it began is not asked for.
+    await expect(seen.listener!.onConnected(over.signal)).rejects.toThrow()
+    expect(signals).toHaveLength(2)
   })
 
   it('drops a message the host refuses for good, so those behind it go on', async () => {

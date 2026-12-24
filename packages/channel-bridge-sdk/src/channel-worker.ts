@@ -38,8 +38,8 @@ function hostState(host: FramePeer, account: string): AccountState {
 
 function listenerOf(host: FramePeer, account: string, log: (line: string) => void): ThreadListener {
   return {
-    async onConnected() {
-      resultOf(await host.ask('account.connected', { account }, { timeoutMs: CATCH_UP_TIMEOUT_MS }))
+    async onConnected(signal) {
+      resultOf(await host.ask('account.connected', { account }, { timeoutMs: CATCH_UP_TIMEOUT_MS, signal }))
     },
     async wants(thread) {
       return resultOf(await host.ask('message.wanted', { account, thread: toWireThread(thread) })).wanted

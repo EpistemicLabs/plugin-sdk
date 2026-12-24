@@ -47,7 +47,7 @@ export type ThreadRead =
   | { kind: 'gone' } | ChannelUnavailable
 
 export interface ThreadListener {
-  /** A connection is open; nothing is handed over before this settled, so missed messages can be fetched first. `signal`: the connection is over, or nobody waits for it. */
+  /** A connection is open; nothing is handed over before this settled, so missed messages can be fetched first. Abort `signal` when the connection is over: then it rejects at once, and Pandos stops fetching for it. */
   onConnected(signal?: AbortSignal): Promise<void>
   /** Whether anyone waits for this thread's messages: of another one nothing is looked up or handed over. */
   wants(thread: ThreadRef): Promise<boolean>
