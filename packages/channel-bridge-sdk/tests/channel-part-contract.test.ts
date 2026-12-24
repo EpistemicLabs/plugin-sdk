@@ -47,6 +47,17 @@ describe('a channel with a device link', () => {
     expect(await state.get(['phone'])).toEqual({})
   }, 60_000)
 
+  it('sends and finds as Pandos asks it to', async () => {
+    const channel = await startTestChannel({ manifest: chat, values: {}, link: pair })
+    const garden = { channelId: '+4917000001', threadTs: '' }
+    expect(await channel.chats.send('+4917000001', 'Hello')).toMatchObject({ outcome: 'sent', thread: { conversationId: '+4917000001', threadId: null }, address: '+4917000001' })
+    expect(await channel.chats.send('nowhere', 'Hello')).toEqual({ outcome: 'not_sent', reason: 'invalid_recipient', retryable: false })
+    expect(await channel.chats.send('+4917000002', 'breaks')).toEqual({ outcome: 'unknown' })
+    expect(await channel.chats.find('+4917000001')).toEqual({ thread: garden, address: '+4917000001' })
+    expect(await channel.chats.find('nowhere')).toBeNull()
+    await channel.stop()
+  })
+
   it('ends when its link cannot be made', async () => {
     await expect(startTestChannel({ manifest: chat, values: {}, link: async () => { throw new Error('no phone') } })).rejects.toThrow('no phone')
   })

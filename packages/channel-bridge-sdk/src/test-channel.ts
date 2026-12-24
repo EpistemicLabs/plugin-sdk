@@ -2,7 +2,7 @@ import { spawn } from 'child_process'
 import { dirname, join, resolve } from 'path'
 import { readFileSync } from 'fs'
 import type { Duplex } from 'stream'
-import { helloProblem, PROTOCOL_VERSION, readThreadPage, startAfter, toThreadMessage, toWireThread } from './channel-protocol'
+import { helloProblem, PROTOCOL_VERSION, readSendOutcome, readThreadPage, startAfter, toThreadMessage, toThreadRef, toWireThread } from './channel-protocol'
 import type { ChannelCapability } from './channel-capabilities'
 import type { RequestFrame } from './channel-protocol'
 import { ChannelError, FramePeer, resultOf } from './frame-peer'
@@ -47,6 +47,12 @@ export interface TestChannel {
   /** A conversation read back after a cursor (`''`: from its start), page by page as Pandos reads it. */
   read(thread: ThreadRef, after?: string): Promise<ThreadMessage[] | 'gone'>
   readonly link: TestLink
+  /** What Pandos asks of a channel with chats, and what the channel says came of it. */
+  readonly chats: {
+    send(to: string, text: string): Promise<ReturnType<typeof readSendOutcome>>
+    /** The chat of an address or a chat id, null for none. */
+    find(to: string): Promise<{ thread: ThreadRef; address: string | null } | null>
+  }
   /** Ends it as Pandos does, and says how it ended. */
   stop(): Promise<{ code: number | null; killed: boolean }>
 }
@@ -142,11 +148,18 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
     start: async (method, phoneNumber) => resultOf(await step('link.start', host.ask('link.start', { account, method, ...(phoneNumber === undefined ? {} : { phoneNumber }) }))),
     end: async () => resultOf(await step('link.end', host.ask('link.end', { account }))),
   }
+  const chats: TestChannel['chats'] = {
+    send: async (to, text) => readSendOutcome(await step('message.send', host.request('message.send', { account, to, text }))),
+    async find(to) {
+      const found = resultOf(await step('chat.find', host.ask('chat.find', { account, to, ask: false })))
+      return found.outcome === 'found' ? { thread: toThreadRef(found.thread), address: found.address } : null
+    },
+  }
   if (options.link) await options.link(link).catch((error: unknown) => { child.kill('SIGKILL'); throw error })
   await step('account.connected', connection)
 
   return {
-    messages, asked, link,
+    messages, asked, link, chats,
     async read(thread, from = '') {
       const found: ThreadMessage[] = []
       let after = startAfter(from)

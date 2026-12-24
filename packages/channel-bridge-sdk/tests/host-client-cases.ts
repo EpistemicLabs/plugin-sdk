@@ -1,8 +1,8 @@
 import * as http from 'http'
 import type { AddressInfo } from 'net'
-import type { describe, expect, it } from 'vitest'
 import { pandosHost } from '../src/host-client'
 import type { HostCaller } from '../src/host-client'
+import type { TestApi } from '../src/testing'
 
 // What the client of the calls back to Pandos says of each thing that can happen, as one table: run against the made-up
 // Pandos of the test kit (host-client.test.ts), and by Pandos against its own routes.
@@ -72,7 +72,7 @@ function endless(chunkBytes: number, chunks = Infinity) {
 
 const LATER = 'Pandos cannot be reached from this session now; try again in a minute.'
 
-export function hostClientCases(test: { describe: typeof describe; it: typeof it; expect: typeof expect }, name: string, make: () => Promise<PandosUnderTest>): void {
+export function hostClientCases(test: TestApi, name: string, make: () => Promise<PandosUnderTest>): void {
   const { describe, it, expect } = test
   type Host = ReturnType<typeof pandosHost>
   const tried = (what: string, run: (host: Host, as: (expired?: boolean) => HostCaller, pandos: PandosUnderTest) => Promise<void>) => it(what, async () => {

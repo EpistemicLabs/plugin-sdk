@@ -20,9 +20,15 @@ function createThreads(_config, { accountId, spaces, state }) {
       return { stop: () => undefined }
     },
     readThread: async () => ({ kind: 'read', messages: [] }),
-    chatOf: () => null,
-    addressOf: () => null,
-    send: async () => ({ kind: 'failed', reason: 'not_connected', retryable: true }),
+    chatOf: (to) => (to.startsWith('+') ? { channelId: to, threadTs: '' } : null),
+    addressOf: ({ channelId }) => channelId,
+    send: async (to, text) => {
+      if (status.state !== 'connected') return { kind: 'failed', reason: 'not_connected', retryable: true }
+      if (!to.startsWith('+')) return { kind: 'failed', reason: 'invalid_recipient', retryable: false }
+      // The service took it, and something broke after.
+      if (text === 'breaks') throw new Error('no answer')
+      return { kind: 'sent', thread: { channelId: to, threadTs: '' }, ts: '0001', address: to }
+    },
     lookup: async () => ({ kind: 'not_on_channel' }),
     link: {
       status: () => status,
