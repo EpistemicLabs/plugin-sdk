@@ -448,7 +448,7 @@ what a file name cannot hold, and shortens a long one. It gives `refused` with `
 | `UNKNOWN_SESSION` | Pandos does not know the calling session any more, or it moved to another space | that nothing was saved, and that trying again does not help |
 | `FILE_TOO_LARGE` | the file is over 50 MB, or over 10 MB for a chat | that, and where else to find the file |
 | `EMPTY_FILE` | the file holds nothing | that there is nothing to save |
-| `NOT_SUPPORTED` | this Pandos is older than `sendFile` and `joinGroup` | that the user updates Pandos first. The `text` says it |
+| `NOT_SUPPORTED` | this Pandos is older than `sendFile`, `joinGroup` or `threads.link` | that the user updates Pandos first. The `text` says it |
 
 More codes can come, and `code` can be null: keep a branch for one you do not know, that says nothing was done.
 
@@ -626,7 +626,8 @@ For an `oauth2` sign-in both `startTestTools` and `startTestChannel` take `acces
 - `pandos.calls` and `pandos.files`: what it was asked and what it stored. A `send` or `send-file` says in `sent` whether it went out or was one it had sent before.
 - `pandos.answer('read', 'kim: Hello')`: what it answers a kind of call with from now on.
 - `pandos.next(fault)`: what happens to the next call back. `refused`: the grant is gone. `reused`, `expired`: the caller is not accepted.
-  `lost`: Pandos does what was asked, and the answer never comes. `older`: a Pandos from before files and groups, which refuses `sendFile` and `joinGroup`.
+  `lost`: Pandos does what was asked, and the answer never comes. `older`: a Pandos from before files, groups and links to threads,
+  which refuses `sendFile`, `joinGroup` and `threads.link`. None of these is for `accessToken`: there your test gives the answer.
 
 `chats.send(to, text)` of a channel gives what your `send` answered, as Pandos understands it:
 

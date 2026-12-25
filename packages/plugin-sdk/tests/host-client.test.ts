@@ -28,6 +28,20 @@ hostClientCases({ describe, it, expect }, 'the Pandos of the test kit', async ()
   }
 })
 
+it('plays a Pandos from before links to threads', async () => {
+  const { publicKey, mint } = testCaller('notes')
+  const pandos = await startTestPandos({ grants: ['task-replies'], pluginKey: 'a-key', publicKey, audience: 'notes' })
+  try {
+    const link = () => pandosHost({ url: pandos.url, pluginKey: 'a-key' }).threads.link({ assertion: mint(), expiresAt: 0 }, { conversationId: 'room/7', threadId: null, cursor: '1', url: null })
+    pandos.next('older')
+    expect(await link()).toMatchObject({ outcome: 'refused', code: 'NOT_SUPPORTED' })
+    expect(pandos.calls).toEqual([])
+    expect(await link()).toMatchObject({ outcome: 'answered' })
+  } finally {
+    await pandos.close()
+  }
+})
+
 describe('how long Pandos gets to answer', () => {
   it('is longer for a file and a group: it waits for them itself', async () => {
     const waits = vi.spyOn(AbortSignal, 'timeout')

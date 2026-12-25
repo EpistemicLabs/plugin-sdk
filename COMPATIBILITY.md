@@ -20,7 +20,7 @@ starts a plugin when that version is within the plugin's `engines.sdk`, and the 
 - What an older Pandos does not know, it does not ask for. `identity()` of a channel is such a thing: without it on both sides, no thread of a
   replaced sign-in goes over to the new one.
 - What it does not take, it does not say in `accepts` of a channel's context: files that are no image, messages of groups, and changes of
-  messages. `chats.sendFile` and `chats.joinGroup` of a tool answer `NOT_SUPPORTED` there.
+  messages. `chats.sendFile`, `chats.joinGroup` and `threads.link` of a tool answer `NOT_SUPPORTED` there.
 
 ## Versions
 

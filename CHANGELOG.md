@@ -16,6 +16,7 @@ Additions for plugins with an OAuth sign-in and for tools that link threads. A p
   Its addresses are at a domain name, and a parameter that asks for more than `scopes` says is refused.
 - An access token of that sign-in, for as long as it holds: `accessToken` of the `PandosHost` in a tool, and of what `createThreads` gets in a channel.
 - `threads.link` of the `PandosHost`: links a thread that is there already to the caller's task, without sending. It needs the grant `task-replies`.
+  A Pandos from before it is answered for with the code `NOT_SUPPORTED`, and `next('older')` of the test kit plays one.
 - `saveFile` takes up to 25 files in one tool call, with the same caller. Before, the second one was refused.
 - `startTestTools` and `startTestChannel` take `accessToken`, and `pandos.calls` holds linked threads as `link-thread`.
 

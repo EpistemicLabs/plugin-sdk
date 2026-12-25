@@ -302,8 +302,8 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(await host.chats.find(as(), { query: 'Kim' })).toEqual(lostRead)
       expect(await host.accessToken()).toEqual({ kind: 'unavailable', reason: 'unreachable', retryable: true })
     })
-    for (const flaw of ['older', 'knows no route'] as const) broken(`says of a Pandos from before files and groups that it cannot do them yet (${flaw})`, flaw, async (host, as) => {
-      for (const answer of [await host.chats.sendFile(as(), { to: '+49170', file: PLAN }), await host.chats.joinGroup(as(), { invite: INVITE })]) {
+    for (const flaw of ['older', 'knows no route'] as const) broken(`says of a Pandos from before files, groups and links to threads that it cannot do them yet (${flaw})`, flaw, async (host, as) => {
+      for (const answer of [await host.chats.sendFile(as(), { to: '+49170', file: PLAN }), await host.chats.joinGroup(as(), { invite: INVITE }), await host.threads.link(as(), THREAD)]) {
         expect(answer).toEqual({ outcome: 'refused', code: 'NOT_SUPPORTED', isError: true, text: expect.stringMatching(/^This Pandos cannot .* yet: nothing .*trying again does not help/) as string })
       }
     })

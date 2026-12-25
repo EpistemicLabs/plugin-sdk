@@ -25,7 +25,7 @@ export type TestChatCall =
   | { call: 'link'; chat: string }
   | { call: 'link-thread'; conversationId: string; threadId: string | null; cursor: string; url: string | null }
 
-/** `refused`: the user took the grant back. `reused`, `expired`: the plugin kept the caller of another call. `lost`: Pandos does what was asked, and the connection ends before its answer. `older`: a Pandos from before files and groups, which refuses `sendFile` and `joinGroup` and takes any other call. */
+/** `refused`: the user took the grant back. `reused`, `expired`: the plugin kept the caller of another call. `lost`: Pandos does what was asked, and the connection ends before its answer. `older`: a Pandos from before files, groups and links to threads, which refuses `sendFile`, `joinGroup` and `threads.link` and takes any other call. None of them is for the access token, whose answer the test gives itself. */
 export type TestPandosFault = 'refused' | 'reused' | 'expired' | 'lost' | 'older'
 
 /** The Pandos a tool server under test calls back, made up. It checks each call as Pandos does. */
@@ -142,7 +142,7 @@ export async function startTestPandos({ grants, pluginKey, publicKey, audience, 
     if (req.method !== 'POST' || (grant === 'session-files' && url.pathname !== SESSION_FILES_PATH)) return refuse(req, res, { status: 404, code: 'NOT_FOUND', message: 'No such call' })
     const now = fault
     fault = null
-    if (now === 'older' && (call === 'sendFile' || call === 'join')) return refuse(req, res, { status: 403, code: 'FORBIDDEN', message: 'Cross-origin request refused' })
+    if (now === 'older' && (call === 'sendFile' || call === 'join' || grant === 'task-replies')) return refuse(req, res, { status: 403, code: 'FORBIDDEN', message: 'Cross-origin request refused' })
     const allowed = one(req.headers[PLUGIN_KEY_HEADER]) === pluginKey && grants.includes(grant)
     const further = allowed && grant === 'session-files' ? passes.take(one(req.headers[FILE_PASS_HEADER])) : null
     const caller = allowed ? further?.of ?? verifyCaller(one(req.headers[CALLER_HEADER]), publicKey, audience) : null

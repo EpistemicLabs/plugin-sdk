@@ -105,6 +105,7 @@ export interface PandosHost {
      * Has the replies in a thread that is there already reach the caller's task and wake it, without sending anything. It is
      * named as in the receipt of a message sent there; replies count from `cursor`, so give that of the last message the
      * caller has seen. Check first that the sign-in can read the thread. One that another open task has, or a task of another space, stays there: the answer says so (`isError`).
+     * `NOT_SUPPORTED` as with a file.
      */
     link(caller: HostCaller, thread: Pick<SendReceipt, 'conversationId' | 'threadId' | 'cursor' | 'url'>): Promise<ChatAnswer>
   }
@@ -123,9 +124,10 @@ const ROW_KEPT_MS = 60 * 60_000
 const LONGER_MS: Partial<Record<ChatCall, number>> = { sendFile: 110_000, join: 80_000 }
 
 /** What a Pandos from before these calls cannot do. */
-const NOT_YET: Partial<Record<ChatCall, string>> = {
+const NOT_YET: Partial<Record<ChatCall | 'linkThread', string>> = {
   sendFile: 'This Pandos cannot send files yet: nothing went out, and trying again does not help. Your user updates Pandos first.',
   join: 'This Pandos cannot join groups yet: nothing was joined, and trying again does not help. Your user updates Pandos first.',
+  linkThread: 'This Pandos cannot link threads yet: nothing was linked, and trying again does not help. Your user updates Pandos first.',
 }
 /** Whether that is what it answers: it has no such route, or takes the call for one of a foreign page, as it does with every address it does not know. */
 const isUnknownCall = (status: number, message: string | undefined): boolean => status === 404 || (status === 403 && message === 'Cross-origin request refused')
@@ -142,16 +144,18 @@ interface PandosHostOptions {
 export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, timeoutMs }: PandosHostOptions = {}): PandosHost {
   const headers = (caller: HostCaller, type: string) => ({ 'content-type': type, [PLUGIN_KEY_HEADER]: settings.pluginKey, [CALLER_HEADER]: caller.assertion })
 
-  const post = (path: string, headers: Record<string, string>, body: object, longerMs = TIMEOUT_MS): Promise<Response> => fetch(`${settings.url}${path}`, {
+  const post = (path: string, headers: Record<string, string>, body: object, waitMs = TIMEOUT_MS): Promise<Response> => fetch(`${settings.url}${path}`, {
     method: 'POST', headers, body: JSON.stringify(body),
     // Followed, a redirect could send a message a second time.
-    redirect: 'error', signal: AbortSignal.timeout(timeoutMs ?? longerMs),
+    redirect: 'error', signal: AbortSignal.timeout(timeoutMs ?? waitMs),
   })
-  const ask = async (path: string, input: object, caller: HostCaller, unclear: Pick<ChatAnswer, 'text' | 'sendId'>, { longerMs, notYet }: { longerMs?: number; notYet?: string } = {}): Promise<ChatAnswer> => {
+  const ask = async (
+    path: string, input: object, caller: HostCaller, unclear: Pick<ChatAnswer, 'text' | 'sendId'>, { waitMs, notYet }: { waitMs?: number; notYet?: string } = {},
+  ): Promise<ChatAnswer> => {
     const unknown: ChatAnswer = { outcome: 'unknown', code: null, isError: true, ...unclear }
     let response: Response
     try {
-      response = await post(path, headers(caller, 'application/json'), input, longerMs)
+      response = await post(path, headers(caller, 'application/json'), input, waitMs)
     } catch {
       return unknown
     }
@@ -164,7 +168,9 @@ export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, tim
     return response.status >= 400 && response.status < 500 && message !== undefined ? { outcome: 'refused', code, text: message, isError: true } : unknown
   }
   const LATER = { text: 'Pandos cannot be reached from this session now; try again in a minute.' }
-  const chat = <Call extends ChatCall>(call: Call, input: z.input<(typeof chatRequestSchemas)[Call]>, caller: HostCaller, unclear: Pick<ChatAnswer, 'text' | 'sendId'> = LATER) => ask(CHAT_PATHS[call], input, caller, unclear, { longerMs: LONGER_MS[call], notYet: NOT_YET[call] })
+  const chat = <Call extends ChatCall>(
+    call: Call, input: z.input<(typeof chatRequestSchemas)[Call]>, caller: HostCaller, unclear: Pick<ChatAnswer, 'text' | 'sendId'> = LATER,
+  ) => ask(CHAT_PATHS[call], input, caller, unclear, { waitMs: LONGER_MS[call], notYet: NOT_YET[call] })
 
   /** The files of each tool call, by its assertion: the last one begun, which settles with the pass for the next. */
   const rows = new Map<string, { last: Promise<string | null>; at: number }>()
@@ -206,7 +212,7 @@ export function pandosHost(settings: PluginHostSettings, { idleMs = IDLE_MS, tim
     threads: {
       link(caller, { conversationId, threadId, cursor, url }) {
         const input: z.input<typeof threadLinkSchema> = { conversation_id: conversationId, thread_id: threadId, cursor, url }
-        return ask(THREAD_LINK_PATH, input, caller, LATER)
+        return ask(THREAD_LINK_PATH, input, caller, LATER, { notYet: NOT_YET.linkThread })
       },
     },
     async accessToken(refused) {
