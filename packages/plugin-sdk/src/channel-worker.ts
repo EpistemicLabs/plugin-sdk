@@ -1,5 +1,6 @@
 import { Socket } from 'net'
 import type { Readable, Writable } from 'stream'
+import type { AccessToken } from './access-token'
 import type { AccountState } from './account-state'
 import { cursorOf, isWireMessage, MAX_FRAME_BYTES, MAX_NAME, MAX_STATE_ENTRIES, PROTOCOL_VERSION, toThreadRef, toWireChange, toWireMessage, toWireThread } from './channel-protocol'
 import type { ExpectedPlugin, MethodName, MethodResult, ParamsOf, RequestFrame, ResultOf, WireMessage } from './channel-protocol'
@@ -9,6 +10,8 @@ import { HOST_FEATURES } from './adapter-context'
 import type { HostFeature } from './adapter-context'
 import { ChannelError, FramePeer, resultOf } from './frame-peer'
 import type { ThreadAccount, ThreadAdapter, ThreadListener, ThreadRead, ThreadRef } from './threads'
+import { unavailableOf } from './unavailable'
+import type { ChannelUnavailable } from './unavailable'
 
 /** What missed messages may take to fetch before a connection hands over new ones. */
 const CATCH_UP_TIMEOUT_MS = 10 * 60_000
@@ -36,6 +39,11 @@ function hostState(host: FramePeer, account: string): AccountState {
       resultOf(await host.ask('state.clear', { account }))
     },
   }
+}
+
+async function tokenOf(host: FramePeer, account: string, refused?: string): Promise<AccessToken | ChannelUnavailable> {
+  const answer = await host.ask('credential.token', { account, ...(refused === undefined ? {} : { refused }) })
+  return answer.ok ? { kind: 'token', ...answer.result } : unavailableOf(answer)
 }
 
 function listenerOf(host: FramePeer, account: string, log: (line: string) => void, accepts: readonly HostFeature[]): ThreadListener {
@@ -164,7 +172,7 @@ export function runChannelWorker<Config>(adapter: ThreadAdapter<Config>, self: E
     const config = adapter.configSchema.safeParse({ ...settings, ...secrets, type: adapter.type, accountId: handle, spaces: [] })
     if (!config.success || accounts.has(handle)) throw new ChannelError('invalid_request', false)
     const taken = HOST_FEATURES.filter((feature) => accepts.includes(feature))
-    const account = adapter.createThreads(config.data, { accountId: handle, spaces: [], state: hostState(host, handle), keeps, accepts: taken })
+    const account = adapter.createThreads(config.data, { accountId: handle, spaces: [], state: hostState(host, handle), keeps, accepts: taken, accessToken: (refused) => tokenOf(host, handle, refused) })
     accounts.set(handle, { account, stop: () => undefined })
     try {
       const listening = account.listen(listenerOf(host, handle, log, taken))

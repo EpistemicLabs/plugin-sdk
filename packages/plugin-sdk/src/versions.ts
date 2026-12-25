@@ -13,3 +13,10 @@ export function compareCores(a: string, b: string): number {
   const at = left.findIndex((number, index) => number !== right[index])
   return at < 0 ? 0 : left[at] < right[at] ? -1 : 1
 }
+
+/** Whether every version from `min` on has what came with the release `since`. */
+export function knownFrom(since: string, min: string): boolean {
+  if (!isVersion(min)) return false
+  const order = compareCores(min, since)
+  return order > 0 || (order === 0 && !min.includes('-'))
+}

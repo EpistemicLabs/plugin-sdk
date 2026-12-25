@@ -330,10 +330,19 @@ installs by the same rules, and both contract tests check them. A field that is 
 | `platforms` | `"any"`, or a list with at least one of `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`, `win32-arm64` |
 | `secrets` | optional, by key: `{ "label", "optional" }`. `optional` is `true` or left out. Each has to be used by a part |
 | `settings` | optional, by key: `{ "type", "label", "required" }`. `required` may be left out: then it is `false`. `type` is `text`, `boolean`, or `choice` with 1 to 50 `choices` of 1 to 80 characters |
-| `auth` | `{ "method": "token", "providerScopes": [] }` or `{ "method": "device-link", "phone": {} }`. `providerScopes` is optional: what the sign-in allows at your service, shown to the user, each 1 to 200 |
+| `auth` | `{ "method": "token", "providerScopes": [] }`, `{ "method": "oauth2", … }` (below) or `{ "method": "device-link", "phone": {} }`. `providerScopes` is optional: what the sign-in allows at your service, shown to the user, each 1 to 200 |
 | `auth.phone` | optional: where the phone lists its linked devices (`devices`), scans a QR code (`scan`) and takes a pairing code (`enterCode`), each at most 120, and what to know before linking (`notice`), at most 300 |
 | `grants` | optional, each once: what Pandos lets the plugin do, below |
 | `parts` | `mcp`, `channel` or both |
+
+| `auth` of the method `oauth2` | Rule |
+| --- | --- |
+| `provider` | who the user signs in with, at most 40, plain text. Pandos shows the domains of the addresses below beside it |
+| `authorizeUrl`, `tokenUrl` | where the user agrees, and where Pandos gets and renews tokens: https, in lower case, at most 500, at a domain name (no IP address, no `localhost`), without a user name, a query or a fragment |
+| `scopes` | 1 to 50, each once, as the provider names them. The user is asked for all of them. When the provider's answer lists fewer, Pandos tells the user and keeps the sign-in, since some name them another way: a call the sign-in is not allowed to make is refused by the provider |
+| `authorizeParams` | optional, by name: what the provider's page needs beside OAuth's own, such as `"access_type": "offline"`. What Pandos sets itself is refused: `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `response_type`, `login_hint` and the others of OAuth, and so is what asks for rights beside `scopes`: `authorization_details`, `claims`, `audience`, `user_scope`, `optional_scope`. Pandos shows the user what is left |
+| `clientSteps` | optional, at most 500, plain text: how the user makes their own OAuth client at the provider. Pandos shows it where it asks for the client's JSON |
+| `account` | `{ "url", "field" }`: asked once with the new token. `field` is the text at the top of the JSON it answers with that names the account, such as an address |
 
 | `parts.mcp` | Rule |
 | --- | --- |
@@ -354,6 +363,7 @@ installs by the same rules, and both contract tests check them. A field that is 
 What has to fit together:
 
 - **A sign-in.** `secrets` and `settings` need `auth`, and so does a channel. `"method": "token"` needs a secret that is not optional.
+  `"method": "oauth2"` has neither: the user signs in on the provider's page, and the plugin asks for access tokens (below).
   `"method": "device-link"` and the capability `device-link` come together, and only with `chats`.
 - **Keys** of secrets and settings start with a lower-case letter and have letters and digits, at most 64. No setting has the name of a
   secret. Every `env` value and every `parts.channel.secrets` names one that is declared. Pandos keeps values of its own under these
@@ -363,32 +373,48 @@ What has to fit together:
 - **Labels** are 1 to 80 characters. The texts of `auth.phone` and the channel's `description` are plain text in one line, without markup,
   invisible characters or space around it.
 - **Grants** as in the table below. `chatTools` needs a tool server and the grant `chats`.
-- **`sendTools`** needs a channel with threads, and a tool server that gets a secret or setting in its `env`, so that it runs once for each sign-in.
-- **`engines.sdk.min`** is 1.2.0 or later when there is an `auth.phone`, a channel `description` or `chatTools`.
+- **`sendTools`** needs a channel with threads, and a tool server that runs once for each sign-in: one that gets a secret or setting in its `env`, or whose sign-in is `oauth2`.
+- **`engines.sdk.min`** is 1.2.0 or later when there is an `auth.phone`, a channel `description` or `chatTools`, and 1.5.0 or later for `oauth2`.
 
 | Grant | Allows | For |
 | --- | --- | --- |
-| `task-replies` | bring replies to the task that wrote | every channel: required, and only there |
+| `task-replies` | bring replies to the task that wrote, and link a thread to the task of the session that calls | every channel: required, and only there |
 | `inbox` | put messages no task waits for into the user's Inbox | a channel with chats: required, and only there |
 | `chats` | send, read, find and link chats through Pandos | a plugin whose channel has chats |
-| `session-files` | save files into the folder of the session that calls. It gives no way to read any | any plugin |
+| `session-files` | save files into the folder of the session that calls, up to 25 in one tool call. It gives no way to read any | any plugin |
 
 `engines.sdk` names the versions of the SDK Pandos has inside, not the one you build with. Leave `min` at 1.2.0 unless you need a later one.
+
+### An OAuth sign-in
+
+The plugin describes the sign-in, and Pandos runs it: with an OAuth client of the user's own, PKCE and a `state`. Pandos keeps the client and the
+refresh token, and renews. Your plugin never sees either, nor a file or a setting that leads to them. It asks for an access token:
+
+- in a tool: `await pandos.accessToken()`; no grant and no caller is needed;
+- in the channel: `await context.accessToken()`, of what `createThreads` gets.
+
+Both answer `{ kind: 'token', token, expiresAt }` for the sign-in this process or account was started for, and no other can be named. Or
+`{ kind: 'unavailable', reason, retryable }`; `access_revoked` means the user has to sign in again. **Ask before every request to the provider and
+keep no token**: Pandos has one ready for as long as it holds. When the provider answers 401, ask once more with the refused one,
+`accessToken(token)`, and Pandos gets a new one.
+
+A new version of the plugin that names another address, or asks for more scopes, gets no token before the user has agreed anew.
 
 ## The tool server
 
 `runPluginTools({ pluginId, newServer })` runs it. `newServer(caller, pandos)` is asked once per session that connects and gives an MCP
-server; `caller` is that session and its space, checked by Pandos's signature on every request. With a secret or setting in its `env`,
-Pandos runs one process for each sign-in, else one for the plugin. `serveSharedPlugin` is the same server without the process around it, for tests.
+server; `caller` is that session and its space, checked by Pandos's signature on every request. With a secret or setting in its `env`, or an
+`oauth2` sign-in, Pandos runs one process for each sign-in, else one for the plugin. `serveSharedPlugin` is the same server without the process around it, for tests.
 
 **It starts without a sign-in.** Before Pandos installs a version it starts each part once with no secret and no setting. Report a
 missing key when a tool is called, not at the start.
 
 ### What Pandos does for a tool
 
-`pandos` is a `PandosHost`, or null for a plugin without the grants `chats` and `session-files`. Each call is made for the session that
+`pandos` is a `PandosHost`, or null for a plugin without the grants `chats`, `session-files` and `task-replies` and without an `oauth2` sign-in. Each call is made for the session that
 calls the tool: `callerOf(extra)` finds it in the second argument of the tool's handler. Ask for it in every call and keep none. It is for
 that one call, is accepted once, and runs out within a minute: make one call to Pandos per tool call, and start it in time (`caller.expiresAt`).
+Two things are apart from that: up to 25 files, and `accessToken`, which takes no caller.
 
 | Call | Grant | Answers |
 | --- | --- | --- |
@@ -398,10 +424,16 @@ that one call, is accepted once, and runs out within a minute: make one call to 
 | `pandos.chats.read(caller, { chat?, limit? })` | `chats` | the last messages: 30, at most 200; without `chat`, of the task's one chat |
 | `pandos.chats.find(caller, { query })` | `chats` | chats by a contact's name or address |
 | `pandos.chats.link(caller, { chat })` | `chats` | has the chat's messages reach the caller's task |
+| `pandos.threads.link(caller, { conversationId, threadId, cursor, url })` | `task-replies` | has the replies in a thread that is there already reach the caller's task, without sending |
 | `pandos.saveFile(caller, { name, body })` | `session-files` | where the session reads the file |
+| `pandos.accessToken(refused?)` | none | an access token of the `oauth2` sign-in |
 
-A chat call gives `{ outcome, code, text, isError }`. `text` is for the agent, as it is. `outcome` is `answered`, `refused` (nothing was
+A call of `chats` or `threads` gives `{ outcome, code, text, isError }`. `text` is for the agent, as it is. `outcome` is `answered`, `refused` (nothing was
 done; `code` says why) or `unknown`: no clear answer came.
+
+`threads.link` names the thread as a send receipt does. Replies count from `cursor`: give the cursor of the last message the agent has seen, and read
+the thread first, so that nothing is linked the sign-in cannot read. A thread another open task has, or a task of another space, stays where it is, and the
+answer says so with `isError`. Only a message sent in it brings the replies to the task that sent it.
 
 `saveFile` gives `saved` with `path`, `name` and `size`. `name` can differ from the one you sent: Pandos keeps the last part of a path, takes out
 what a file name cannot hold, and shortens a long one. It gives `refused` with `status` and `code` when nothing was stored. Else it gives
@@ -416,7 +448,7 @@ what a file name cannot hold, and shortens a long one. It gives `refused` with `
 | `UNKNOWN_SESSION` | Pandos does not know the calling session any more, or it moved to another space | that nothing was saved, and that trying again does not help |
 | `FILE_TOO_LARGE` | the file is over 50 MB, or over 10 MB for a chat | that, and where else to find the file |
 | `EMPTY_FILE` | the file holds nothing | that there is nothing to save |
-| `NOT_SUPPORTED` | this Pandos is older than `sendFile` and `joinGroup` | that the user updates Pandos first. The `text` says it |
+| `NOT_SUPPORTED` | this Pandos is older than `sendFile`, `joinGroup` or `threads.link` | that the user updates Pandos first. The `text` says it |
 
 More codes can come, and `code` can be null: keep a branch for one you do not know, that says nothing was done.
 
@@ -426,6 +458,10 @@ often it is asked for. **A file for the session** has no such id: saved again af
 
 `saveFile` gives up when Pandos takes nothing for 30 seconds. It does not time your source: it waits for a `body` that stops giving anything.
 Give the request that brings the file a timeout of its own, as the example does.
+
+**Several files in one tool call** are saved with the same `caller`, up to 25. They go one after the other, also when you start them together, and
+each has two minutes to begin after the one before. After a file whose answer was lost, and after the 25th, the next one is `REPLAYED`: tell the agent
+which files are missing.
 
 `pandosHost({ url, pluginKey })` makes the same client for a test of your own.
 
@@ -447,7 +483,7 @@ everything else it throws or answers `unknown`. Never follow a redirect with a s
 ## The channel
 
 `runChannelPlugin(adapter, { pluginId, version, protocols, capabilities })` runs it. The adapter is made with `defineThreadAdapter`:
-`{ type, configSchema, createThreads(config, { accountId, spaces, state, keeps, accepts }) }`. `config` holds the sign-in's settings and the secrets
+`{ type, configSchema, createThreads(config, { accountId, spaces, state, keeps, accepts, accessToken }) }`. `config` holds the sign-in's settings and the secrets
 named in `parts.channel.secrets`, all as text: a `boolean` is `"true"` or `"false"`.
 
 **All sign-ins of a channel plugin share one process.** Keep what belongs to an account inside `createThreads`, never in a shared variable of
@@ -585,11 +621,13 @@ link needs (its keys) is kept in `state`, never in a setting.
 | `memoryAccountState` | what a sign-in keeps, in memory; pass the same one on to try a restart |
 
 The made-up Pandos checks the key, the grants and the caller of each call back, and accepts a caller once, as the real one does.
+For an `oauth2` sign-in both `startTestTools` and `startTestChannel` take `accessToken(refused?)`: what Pandos has when it is asked.
 
 - `pandos.calls` and `pandos.files`: what it was asked and what it stored. A `send` or `send-file` says in `sent` whether it went out or was one it had sent before.
 - `pandos.answer('read', 'kim: Hello')`: what it answers a kind of call with from now on.
 - `pandos.next(fault)`: what happens to the next call back. `refused`: the grant is gone. `reused`, `expired`: the caller is not accepted.
-  `lost`: Pandos does what was asked, and the answer never comes. `older`: a Pandos from before files and groups, which refuses `sendFile` and `joinGroup`.
+  `lost`: Pandos does what was asked, and the answer never comes. `older`: a Pandos from before files, groups and links to threads,
+  which refuses `sendFile`, `joinGroup` and `threads.link`. None of these is for `accessToken`: there your test gives the answer.
 
 `chats.send(to, text)` of a channel gives what your `send` answered, as Pandos understands it:
 

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
 import { z } from 'zod'
+import { accessTokenSchema, tokenTextSchema } from './access-token'
 import { CHANNEL_CAPABILITIES } from './channel-capabilities'
 import type { ChannelCapability } from './channel-capabilities'
 import { MAX_FILE_BYTES } from './chats'
@@ -188,6 +189,12 @@ const pluginMethods = {
   'message.deliver': method(z.object({ account: handle, message: messageSchema }), z.object({ outcome: z.enum(['stored', 'discarded']) })),
   /** The same for a change of a message, for a host that accepts `changes`; `discarded` also when the message is not there or may not be changed by whoever did it. */
   'message.change': method(z.object({ account: handle, change: changeSchema }), z.object({ outcome: z.enum(['stored', 'discarded']) })),
+  /**
+   * An access token of the account's OAuth sign-in. `refused`: one the provider did not take, so that another is got. The
+   * account is all it can name: the address, the scopes and the refresh token stay with the host. `access_revoked`: the user
+   * has to sign in again.
+   */
+  'credential.token': method(z.object({ account: handle, refused: tokenTextSchema.optional() }), accessTokenSchema),
 } as const
 
 const METHODS = { ...hostMethods, ...pluginMethods }

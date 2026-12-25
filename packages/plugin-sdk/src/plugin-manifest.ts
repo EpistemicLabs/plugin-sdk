@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CHANNEL_CAPABILITIES } from './channel-capabilities'
 import { channelDescriptionSchema, chatToolsSchema, misplacedTexts, phoneTextsSchema, TEXTS_SINCE } from './manifest-texts'
+import { misfitsOfOAuth, oauthSignInSchema } from './oauth-sign-in'
 import { compareCores, isVersion } from './versions'
 
 /**
@@ -108,6 +109,7 @@ const fieldsSchema = z.strictObject({
       z.strictObject({ method: z.literal('token'), providerScopes: z.array(z.string().min(1).max(200)).default([]) }),
       /** `phone`: where on the phone a device is linked and ended, and what to know before. */
       z.strictObject({ method: z.literal('device-link'), phone: phoneTextsSchema.optional() }),
+      oauthSignInSchema,
     ])
     .optional(),
   grants: z.array(z.enum(HOST_GRANTS)).refine(once, 'each grant once').default([]),
@@ -136,7 +138,7 @@ function contradictions(manifest: PluginManifest): Contradiction[] {
     if (!asks('task-replies')) refuse(['grants'], 'a channel needs task-replies')
     if (can('chats') && !asks('inbox')) refuse(['grants'], 'a channel with chats needs inbox')
     if (!auth) refuse(['auth'], 'a channel needs a sign-in')
-    if (!engines.sdk) refuse(['engines', 'sdk'], `a plugin with a channel needs engines.sdk; use min ${TEXTS_SINCE}, below 2.0.0`)
+    if (!engines.sdk && auth?.method !== 'oauth2') refuse(['engines', 'sdk'], `a plugin with a channel needs engines.sdk; use min ${TEXTS_SINCE}, below 2.0.0`)
   }
   if (can('device-link') !== (auth?.method === 'device-link')) refuse(['auth'], 'a device-link sign-in and the device-link capability come together')
   if (can('device-link') && !can('chats')) refuse(['parts', 'channel', 'capabilities'], 'a device-link channel has chats: only those can be linked to a phone')
@@ -146,7 +148,7 @@ function contradictions(manifest: PluginManifest): Contradiction[] {
     if (can('chats')) refuse(['parts', 'mcp', 'sendTools'], 'a channel with chats sends through the chats grant, which links the chat itself')
     else if (!(parts.channel && runsPerSignIn(manifest))) refuse(['parts', 'mcp', 'sendTools'], 'a receipt links replies only to a sign-in with a channel')
   }
-  for (const { path, message } of misplacedTexts(manifest)) refuse(path, message)
+  for (const { path, message } of [...misplacedTexts(manifest), ...misfitsOfOAuth(manifest)]) refuse(path, message)
   if (auth?.method === 'token' && !Object.values(secrets).some((secret) => !secret.optional)) refuse(['auth'], 'a token sign-in needs a secret')
   if (!auth && Object.keys({ ...secrets, ...settings }).length > 0) refuse(['auth'], 'secrets and settings are kept with a sign-in')
   for (const [at, kept] of Object.entries({ secrets, settings })) for (const key of Object.keys(kept)) if (HOST_KEYS.has(key)) refuse([at, key], 'choose another name: Pandos keeps a value of its own under this one')
@@ -164,9 +166,9 @@ function contradictions(manifest: PluginManifest): Contradiction[] {
   return found
 }
 
-/** Whether its tool server runs once per sign-in: when it gets something kept with one. Else once for the plugin. */
-export function runsPerSignIn(manifest: Pick<PluginManifest, 'parts'>): boolean {
-  return Object.values(manifest.parts.mcp?.env ?? {}).some((value) => typeof value !== 'string')
+/** Whether its tool server runs once per sign-in: when it gets something kept with one, or the access tokens of one. Else once for the plugin. */
+export function runsPerSignIn(manifest: Pick<PluginManifest, 'auth' | 'parts'>): boolean {
+  return manifest.auth?.method === 'oauth2' || Object.values(manifest.parts.mcp?.env ?? {}).some((value) => typeof value !== 'string')
 }
 
 /** A name that may not be used is told by what is wrong with it, not only that it is. */

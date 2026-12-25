@@ -13,7 +13,7 @@ export const SEND_RECEIPT_META = 'pandos/send-receipt'
 
 const MAX_LINK = 500
 /** A link a person can open: https, no sign-in in it, and nothing that could start a line or a word of its own. */
-const linkSchema = z.string().max(MAX_LINK).regex(/^https:\/\/[^\s\p{Cc}]+$/u).transform((text, context) => {
+export const linkSchema = z.string().max(MAX_LINK).regex(/^https:\/\/[^\s\p{Cc}]+$/u).transform((text, context) => {
   const url = URL.canParse(text) ? new URL(text) : null
   if (url && url.username === '' && url.password === '' && url.href.length <= MAX_LINK) return url.href
   context.addIssue({ code: 'custom', message: 'a link without a sign-in, at most 500 characters' })

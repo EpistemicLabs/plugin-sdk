@@ -2,3 +2,4 @@
 export { manifestProblems } from './plugin-manifest'
 export type { HostGrant, PluginManifest } from './plugin-manifest'
 export type { ChatToolNames, PhoneTexts } from './manifest-texts'
+export type { OAuthSignIn } from './oauth-sign-in'

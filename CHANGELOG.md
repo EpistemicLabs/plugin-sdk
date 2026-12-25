@@ -5,6 +5,25 @@ Versions follow [COMPATIBILITY.md](./COMPATIBILITY.md). 1.0.0 to 1.2.0 were neve
 For the record: up to 1.2.0 the package was called `@engramprotocol/channel-bridge-sdk`. From 1.3.0 on it is `@pandos.ai/plugin-sdk`; nothing
 is published under the earlier name.
 
+## 1.5.0
+
+Additions for plugins with an OAuth sign-in and for tools that link threads. A plugin built with 1.4.0 runs as before.
+
+**New**
+
+- `plugin.json`: the sign-in method `oauth2`. The plugin names the provider, its addresses, scopes and extra parameters; Pandos runs the sign-in and
+  keeps the refresh token. `clientSteps` says how the user makes their OAuth client there. It needs `engines.sdk.min` 1.5.0.
+  Its addresses are at a domain name, and a parameter that asks for more than `scopes` says is refused.
+- An access token of that sign-in, for as long as it holds: `accessToken` of the `PandosHost` in a tool, and of what `createThreads` gets in a channel.
+- `threads.link` of the `PandosHost`: links a thread that is there already to the caller's task, without sending. It needs the grant `task-replies`.
+  A Pandos from before it is answered for with the code `NOT_SUPPORTED`, and `next('older')` of the test kit plays one.
+- `saveFile` takes up to 25 files in one tool call, with the same caller. Before, the second one was refused.
+- `startTestTools` and `startTestChannel` take `accessToken`, and `pandos.calls` holds linked threads as `link-thread`.
+
+**Changed**
+
+- `newServer` gets a `PandosHost` also for a plugin whose only grant is `task-replies`, and for one with an `oauth2` sign-in.
+
 ## 1.4.0
 
 Additions for channels with chats. A plugin built with 1.3.0 runs as before, and one built with 1.4.0 runs on an older Pandos: it is told there what it cannot use.

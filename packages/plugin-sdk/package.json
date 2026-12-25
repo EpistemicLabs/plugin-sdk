@@ -1,6 +1,6 @@
 {
   "name": "@pandos.ai/plugin-sdk",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "What a Pandos plugin is built with: its tool server, its channel, and a test kit",
   "license": "MIT",
   "repository": {
@@ -45,7 +45,6 @@
     "dist/**/*.js",
     "dist/**/*.d.ts",
     "!dist/contract*",
-    "!dist/mail",
     "!dist/sdk-version.*",
     "README.md",
     "LICENSE"

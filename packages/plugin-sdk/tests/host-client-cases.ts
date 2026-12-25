@@ -3,13 +3,14 @@ import type { AddressInfo } from 'net'
 import { pandosHost } from '../src/host-client'
 import type { HostCaller } from '../src/host-client'
 import type { TestApi } from '../src/testing'
+import type { ChannelUnavailable } from '../src/unavailable'
 
 // What the client of the calls back to Pandos says of each thing that can happen, as one table: run against the made-up
 // Pandos of the test kit (host-client.test.ts), and by Pandos against its own routes.
 
 export interface PandosUnderTest {
   url: string
-  /** The key of a plugin with both grants, and of one with none. */
+  /** The key of a plugin with every grant and an OAuth sign-in, and of one with neither. */
   keys: { granted: string; bare: string }
   /** Whoever calls, named anew for each request; `expired`: more than a minute ago. */
   caller(expired?: boolean): string
@@ -21,6 +22,11 @@ export interface PandosUnderTest {
   sentFiles(): { to: string; name: string; mimeType: string; content: string; caption: string }[]
   /** The invitations of the groups it was asked to join. */
   joined(): string[]
+  /** Each thread that was linked to the caller's task. */
+  links(): { conversationId: string; threadId: string | null; cursor: string; url: string | null }[]
+  /** What it has for the sign-in of the granted key from now on, and which token it was told is refused, for each time it was asked. */
+  token(next: { token: string; expiresAt: number } | { reason: ChannelUnavailable['reason']; retryable: boolean }): void
+  tokensAsked(): (string | null)[]
   close(): Promise<void>
 }
 
@@ -176,6 +182,70 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect([pandos.files(), pandos.sent(), pandos.sentFiles(), pandos.joined()]).toEqual([[], [], [], []])
     })
 
+    tried('stores up to 25 files for one tool call, one after the other and under one caller', async (host, as, pandos) => {
+      const caller = as()
+      const named = (n: number) => ({ name: `${n}.txt`, body: bodyOf(`file ${n}`) })
+      const saved = await Promise.all(Array.from({ length: 26 }, (_, n) => host.saveFile(caller, named(n))))
+      expect(saved.slice(0, 25).every(({ outcome }) => outcome === 'saved')).toBe(true)
+      expect(saved[25]).toEqual({ outcome: 'refused', status: 403, code: 'REPLAYED' })
+      expect(pandos.files()).toEqual(Array.from({ length: 25 }, (_, n) => ({ name: `${n}.txt`, content: `file ${n}` })))
+      expect(await host.chats.read(caller)).toMatchObject({ outcome: 'refused', code: 'REPLAYED' })
+    })
+    tried('goes on with the next file after one Pandos did not take', async (host, as, pandos) => {
+      const caller = as()
+      expect(await host.saveFile(caller, { name: 'empty.txt', body: bodyOf() })).toMatchObject({ outcome: 'refused', code: 'EMPTY_FILE' })
+      expect(await host.saveFile(caller, { name: 'two.txt', body: bodyOf('2') })).toMatchObject({ outcome: 'saved' })
+      expect(pandos.files()).toEqual([{ name: 'two.txt', content: '2' }])
+    })
+    tried('goes on with the next file after one whose body cannot be read', async (host, as, pandos) => {
+      const caller = as()
+      const taken = bodyOf('x')
+      taken.getReader()
+      for (const name of ['one.txt', 'three.txt']) {
+        await expect(host.saveFile(caller, { name: 'taken.txt', body: taken })).rejects.toThrow()
+        expect(await host.saveFile(caller, { name, body: bodyOf('1') })).toMatchObject({ outcome: 'saved' })
+      }
+      expect(pandos.files().map(({ name }) => name)).toEqual(['one.txt', 'three.txt'])
+    })
+    tried('stores nothing more for a caller whose answer was made for another process', async (host, as, pandos) => {
+      const caller = as()
+      expect(await host.saveFile(caller, { name: 'one.txt', body: bodyOf('1') })).toMatchObject({ outcome: 'saved' })
+      expect(await pandosHost({ url: pandos.url, pluginKey: pandos.keys.granted }).saveFile(caller, { name: 'two.txt', body: bodyOf('2') })).toMatchObject({ outcome: 'refused', code: 'REPLAYED' })
+      expect(pandos.files()).toHaveLength(1)
+    })
+
+    const THREAD = { conversationId: 'room/7', threadId: 'n-900', cursor: '0000000917', url: 'https://notes.example.com/room/7' }
+    tried('links a thread to the task of the caller', async (host, as, pandos) => {
+      expect(await host.threads.link(as(), THREAD)).toEqual({ outcome: 'answered', code: null, text: expect.any(String) as string, isError: false })
+      expect(await host.threads.link(as(), { ...THREAD, threadId: null, url: null })).toMatchObject({ outcome: 'answered' })
+      expect(pandos.links()).toEqual([THREAD, { ...THREAD, threadId: null, url: null }])
+    })
+    tried('links no thread without the grant, for an old or a used caller, or one that is no thread', async (host, as, pandos) => {
+      const no = (code: string) => ({ outcome: 'refused', code, text: expect.any(String) as string, isError: true })
+      expect(await pandosHost({ url: pandos.url, pluginKey: pandos.keys.bare }).threads.link(as(), THREAD)).toEqual(no('FORBIDDEN'))
+      expect(await host.threads.link(as(true), THREAD)).toEqual(no('FORBIDDEN'))
+      const caller = as()
+      expect(await host.chats.read(caller)).toMatchObject({ outcome: 'answered' })
+      expect(await host.threads.link(caller, THREAD)).toEqual(no('REPLAYED'))
+      for (const wrong of [{ cursor: 'two words' }, { conversationId: '' }, { url: 'http://notes.example.com' }]) expect(await host.threads.link(as(), { ...THREAD, ...wrong })).toEqual(no('INVALID_INPUT'))
+      expect(pandos.links()).toEqual([])
+    })
+
+    tried('gives the access token of its own sign-in, as often as it is asked', async (host, _as, pandos) => {
+      pandos.token({ token: 'first', expiresAt: 1_800_000_000_000 })
+      expect(await host.accessToken()).toEqual({ kind: 'token', token: 'first', expiresAt: 1_800_000_000_000 })
+      pandos.token({ token: 'second', expiresAt: 1_800_000_000_000 })
+      expect(await host.accessToken('first')).toMatchObject({ token: 'second' })
+      expect(pandos.tokensAsked()).toEqual([null, 'first'])
+    })
+    tried('says why there is no access token', async (host, _as, pandos) => {
+      for (const [reason, retryable] of [['access_revoked', false], ['unreachable', true], ['rate_limited', true], ['bad_answer', false]] as const) {
+        pandos.token({ reason, retryable })
+        expect(await host.accessToken()).toEqual({ kind: 'unavailable', reason, retryable })
+      }
+      for (const pluginKey of [pandos.keys.bare, 'another-key']) expect(await pandosHost({ url: pandos.url, pluginKey }).accessToken()).toEqual({ kind: 'unavailable', reason: 'bad_answer', retryable: false })
+    })
+
     tried('says what of a request does not fit', async (host, as) => {
       expect(await host.chats.send(as(), { to: '+49170', text: 'x'.repeat(4097) })).toMatchObject({ outcome: 'refused', code: 'INVALID_INPUT', isError: true, text: expect.stringContaining('text: ') as string })
       expect(await host.saveFile(as(), { name: ' ', body: bodyOf('x') })).toEqual({ outcome: 'refused', status: 400, code: 'INVALID_INPUT' })
@@ -230,9 +300,10 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN, sendId: 'mine' })).toEqual({ ...lostFile, sendId: 'mine', text: expect.stringMatching(/\nsend_id: mine$/) as string })
       expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(lostJoin)
       expect(await host.chats.find(as(), { query: 'Kim' })).toEqual(lostRead)
+      expect(await host.accessToken()).toEqual({ kind: 'unavailable', reason: 'unreachable', retryable: true })
     })
-    for (const flaw of ['older', 'knows no route'] as const) broken(`says of a Pandos from before files and groups that it cannot do them yet (${flaw})`, flaw, async (host, as) => {
-      for (const answer of [await host.chats.sendFile(as(), { to: '+49170', file: PLAN }), await host.chats.joinGroup(as(), { invite: INVITE })]) {
+    for (const flaw of ['older', 'knows no route'] as const) broken(`says of a Pandos from before files, groups and links to threads that it cannot do them yet (${flaw})`, flaw, async (host, as) => {
+      for (const answer of [await host.chats.sendFile(as(), { to: '+49170', file: PLAN }), await host.chats.joinGroup(as(), { invite: INVITE }), await host.threads.link(as(), THREAD)]) {
         expect(answer).toEqual({ outcome: 'refused', code: 'NOT_SUPPORTED', isError: true, text: expect.stringMatching(/^This Pandos cannot .* yet: nothing .*trying again does not help/) as string })
       }
     })
@@ -245,6 +316,7 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN })).toEqual(lostFile)
       expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(lostJoin)
       expect(await host.chats.read(as())).toEqual(lostRead)
+      expect(await host.accessToken()).toEqual({ kind: 'unavailable', reason: 'bad_answer', retryable: false })
     })
     broken('sends a message whose answer was lost once, when it is asked again with the send id', 'cuts', async (host, as, pandos, middle) => {
       const lost = await host.chats.send(as(), { to: '+49170', text: 'Hello' })
@@ -280,6 +352,8 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(letGo()).toBe(true)
       expect(await nobody.chats.send({ assertion: 'x', expiresAt: 0 }, { to: '+49170', text: 'Hello' })).toEqual(lostSend)
       expect(await nobody.chats.read({ assertion: 'x', expiresAt: 0 })).toEqual(lostRead)
+      expect(await nobody.threads.link({ assertion: 'x', expiresAt: 0 }, THREAD)).toEqual(lostRead)
+      expect(await nobody.accessToken()).toEqual({ kind: 'unavailable', reason: 'unreachable', retryable: true })
     })
   })
 }

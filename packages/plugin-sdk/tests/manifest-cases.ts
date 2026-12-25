@@ -5,8 +5,8 @@ import { join } from 'path'
 // own reader are each held to it (manifest.test.ts here, and the tests of Pandos).
 
 type Raw = Record<string, unknown>
-export type ManifestName = 'slack' | 'whatsapp' | 'field-notes' | 'unit-converter'
-export const MANIFESTS: readonly ManifestName[] = ['slack', 'whatsapp', 'field-notes', 'unit-converter']
+export type ManifestName = 'slack' | 'whatsapp' | 'field-notes' | 'unit-converter' | 'letters'
+export const MANIFESTS: readonly ManifestName[] = ['slack', 'whatsapp', 'field-notes', 'unit-converter', 'letters']
 
 export const rawManifest = (name: ManifestName): Raw => JSON.parse(readFileSync(join(__dirname, 'fixtures', 'manifests', `${name}.json`), 'utf8')) as Raw
 
@@ -35,6 +35,8 @@ const chatNotes = (sendTools: string[]): Raw => ({
 })
 const secretsAnd = (more: object) => ({ apiKey: { label: 'API key' }, ...more })
 const settingsAnd = (more: object) => ({ ...(rawManifest('field-notes').settings as object), ...more })
+const ofSignIn = (key: string, value: unknown) => changed('letters', `auth.${key}`, value)
+const toolsOnly = (raw: Raw): Raw => ({ ...raw, grants: [], parts: { mcp: { entry: 'dist/mcp.cjs' } } })
 const ofChannel = (key: string, value: unknown, name: ManifestName = 'whatsapp') => changed(name, `parts.channel.${key}`, value)
 
 /** What it says, and the manifest. */
@@ -46,6 +48,11 @@ export const TAKEN: ReadonlyArray<[what: string, manifest: Raw]> = [
   ['one chat tool', withSdk(ofChannel('chatTools', { read: 'read_room' }))],
   ['a description of the channel', withSdk(ofChannel('description', DESCRIPTION, 'field-notes'))],
   ['a channel with chats and no send tool', chatNotes([])],
+  ['an OAuth sign-in for tools alone', toolsOnly(rawManifest('letters'))],
+  ['an OAuth sign-in without parameters of its own', ofSignIn('authorizeParams', undefined)],
+  ['an OAuth sign-in that says how the user makes their client', ofSignIn('clientSteps', 'Under Clients, make one for a desktop app and download its JSON')],
+  ['an OAuth sign-in at an address with a port', ofSignIn('tokenUrl', 'https://api.letters.example:8443/token')],
+  ...['1.5.1-beta.1', '1.10.0', '2.0.0'].map((min): [string, Raw] => [`an OAuth sign-in for the SDK from ${min} on`, withSdk(rawManifest('letters'), min)]),
   ...['1.2.1-beta.1', '1.10.0', '2.0.0'].map((min): [string, Raw] => [`a description for the SDK from ${min} on`, withSdk(ofChannel('description', DESCRIPTION, 'field-notes'), min)]),
 ]
 
@@ -131,6 +138,30 @@ export const REFUSED: ReadonlyArray<[what: string, manifest: unknown, word: stri
     [`chat tools with the SDK ${min}`, withSdk(ofChannel('chatTools', CHAT_TOOLS), min), 'engines.sdk'],
     [`a channel description with the SDK ${min}`, withSdk(ofChannel('description', DESCRIPTION, 'field-notes'), min), 'engines.sdk'],
   ]),
+  // An OAuth sign-in: the user reads who asks and where they are sent, and nobody but Pandos fills in the rest.
+  ...['1.2.0', '1.4.9', '1.5.0-beta.1'].map((min): [string, unknown, string] => [`an OAuth sign-in with the SDK ${min}`, withSdk(rawManifest('letters'), min), 'engines.sdk']),
+  ['an OAuth sign-in for tools without an SDK range', toolsOnly(changed('letters', 'engines.sdk', undefined)), 'engines.sdk'],
+  ...['authorizeUrl', 'tokenUrl', 'account.url'].flatMap((key) => [
+    'http://api.letters.example/token', 'ftp://api.letters.example/', 'api.letters.example', '', 'https://api.letters.example/token?client_id=x', 'https://api.letters.example/token#x', 'https://api.letters.example/token?',
+    'https://kim@api.letters.example/', 'https://kim:pw@api.letters.example/', 'https://lettérs.example/token', 'https://API.letters.example/token', 'https://api.letters.example\\@other.example/', ' https://api.letters.example/token', 'https://api.letters.example/a/../b',
+    `https://api.letters.example/${'x'.repeat(500)}`,
+    'https://localhost/token', 'https://localhost:8443/token', 'https://localhost./token', 'https://pandos.localhost/token', 'https://127.0.0.1/token', 'https://10.0.0.7/token', 'https://192.168.1.1:8443/token', 'https://169.254.169.254/token',
+    'https://203.0.113.7/token', 'https://[::1]/token', 'https://[fd00::1]/token', 'https://router/token',
+  ].map((url): [string, unknown, string] => [`${key} ${JSON.stringify(url.slice(0, 60))}`, ofSignIn(key, url), `auth.${key}`])),
+  ...[
+    'client_id', 'client_secret', 'redirect_uri', 'response_type', 'response_mode', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'code_verifier', 'code', 'grant_type', 'nonce',
+    'request', 'request_uri', 'resource', 'login_hint', 'authorization_details', 'user_scope', 'optional_scope', 'claims', 'audience', 'dpop_jkt', 'Client_ID', 'STATE', 'constructor', 'with space', 'a&b', '',
+  ].map((name): [string, unknown, string] => [`the authorize parameter ${JSON.stringify(name)}`, ofSignIn('authorizeParams', { [name]: 'x' }), 'auth.authorizeParams']),
+  ['an authorize parameter of two lines', ofSignIn('authorizeParams', { prompt: 'a\nb' }), 'auth.authorizeParams.prompt'],
+  ...[[], ['two words'], [''], ['a', 'a'], ['"'], ['ä']].map((scopes): [string, unknown, string] => [`the scopes ${JSON.stringify(scopes)}`, ofSignIn('scopes', scopes), 'auth.scopes']),
+  ...['Letters\nPandos', '', 'x'.repeat(41), 'Let\u200Bters'].map((provider): [string, unknown, string] => [`the provider ${JSON.stringify(provider)}`, ofSignIn('provider', provider), 'auth.provider']),
+  ...['', 'user.email', '__proto__', 'constructor'].map((field): [string, unknown, string] => [`the account field ${JSON.stringify(field)}`, ofSignIn('account.field', field), 'auth.account.field']),
+  ['an OAuth sign-in whose steps have a line break', ofSignIn('clientSteps', 'First\nthen'), 'auth.clientSteps'],
+  ['an OAuth sign-in whose steps are too long', ofSignIn('clientSteps', 'a'.repeat(501)), 'auth.clientSteps'],
+  ['an OAuth sign-in without its account', ofSignIn('account', undefined), 'auth.account'],
+  ['a client id in the manifest', ofSignIn('clientId', 'x'), 'clientId'],
+  ['a secret beside an OAuth sign-in', { ...changed('letters', 'parts.mcp.env', { KEY: { secret: 'apiKey' } }), secrets: secretsAnd({}) }, 'secrets'],
+  ['a setting beside an OAuth sign-in', { ...rawManifest('letters'), settings: { region: { type: 'text', label: 'Region' } } }, 'settings'],
 ]
 
 /** Versions in their order by the numbers, and what is no version: Pandos orders its own releases by a pattern of its own, held to the same cases. */

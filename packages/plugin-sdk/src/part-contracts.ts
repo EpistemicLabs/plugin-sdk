@@ -69,6 +69,8 @@ export interface ChannelPartHarness {
   values: Record<string, string>
   /** A person writes in the conversation `room` (any name the test uses); resolves with where the channel finds it. */
   write(room: string, text: string): Promise<ThreadRef>
+  /** The access tokens of an `oauth2` sign-in (TestChannelOptions). */
+  accessToken?: TestChannelOptions['accessToken']
   /** Links the made-up phone, for a channel with a device link (TestChannelOptions). */
   link?: TestChannelOptions['link']
   /** Called after each case. */
@@ -93,7 +95,7 @@ export function channelPartContract(test: TestApi, name: string, make: () => Pro
       const started: TestChannel[] = []
       try {
         await run(harness, async (more) => {
-          const channel = await startTestChannel({ manifest: harness.manifest, values: harness.values, link: harness.link, ...more })
+          const channel = await startTestChannel({ manifest: harness.manifest, values: harness.values, accessToken: harness.accessToken, link: harness.link, ...more })
           started.push(channel)
           return channel
         })

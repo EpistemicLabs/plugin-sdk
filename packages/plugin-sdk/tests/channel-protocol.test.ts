@@ -90,6 +90,14 @@ describe('frames', () => {
     expect(decodeFrame(encodeFrame(deliver), 'host')).toMatchObject({ ok: false, reason: 'unknown_method' })
   })
 
+  it('lets a plugin ask for the access token of an account, and name no other sign-in, address or scope', () => {
+    const ask = { v: 1, type: 'request', id: 'p-2', method: 'credential.token', params: { account: 'h-1' } }
+    expect(decodeFrame(wire(ask), 'plugin')).toEqual({ ok: true, frame: ask })
+    expect(decodeFrame(wire({ ...ask, params: { account: 'h-1', refused: 'a-token', signIn: 'other', tokenUrl: 'https://other.example', scope: 'all' } }), 'plugin')).toEqual({ ok: true, frame: { ...ask, params: { account: 'h-1', refused: 'a-token' } } })
+    expect(decodeFrame(wire(ask), 'host')).toMatchObject({ ok: false, reason: 'unknown_method' })
+    for (const params of [{}, { account: 'h-1', refused: '' }, { account: 'h-1', refused: 'two\nlines' }]) expect(decodeFrame(wire({ ...ask, params }), 'plugin')).toMatchObject({ ok: false, reason: 'invalid' })
+  })
+
   it('takes a cancel from either side', () => {
     const cancel: Frame = { v: 1, type: 'cancel', id: 'h-9' }
     expect(decodeFrame(encodeFrame(cancel), 'host')).toEqual({ ok: true, frame: cancel })

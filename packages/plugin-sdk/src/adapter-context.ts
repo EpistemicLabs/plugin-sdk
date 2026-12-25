@@ -1,4 +1,6 @@
+import type { AccessToken } from './access-token'
 import type { AccountState } from './account-state'
+import type { ChannelUnavailable } from './unavailable'
 
 /**
  * What of a chat the host takes beside texts and images, so a channel hands an older one nothing it would refuse or
@@ -23,4 +25,10 @@ export interface AdapterContext {
   readonly keeps?: boolean
   /** What the host takes beside texts and images; left out by one from before there was more. */
   readonly accepts?: readonly HostFeature[]
+  /**
+   * An access token of an `oauth2` sign-in, asked before each request to the provider. `refused`: the token the provider did
+   * not take; ask with it once, and again without a token means the access is gone. For any other sign-in there is none
+   * (`bad_answer`).
+   */
+  accessToken?(refused?: string): Promise<AccessToken | ChannelUnavailable>
 }

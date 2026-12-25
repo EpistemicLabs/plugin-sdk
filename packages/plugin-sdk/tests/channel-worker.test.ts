@@ -2,7 +2,7 @@ import { PassThrough } from 'stream'
 import { describe, it, expect, vi } from 'vitest'
 import { z } from 'zod'
 import { decodeFrame, encodeFrame } from '../src/channel-protocol'
-import { FramePeer } from '../src/frame-peer'
+import { ChannelError, FramePeer } from '../src/frame-peer'
 import type { FramePeerOptions } from '../src/frame-peer'
 import { toWireChange } from '../src/channel-protocol'
 import { runChannelWorker } from '../src/channel-worker'
@@ -424,5 +424,35 @@ describe('whose account it is', () => {
     const { host } = start(scripted({ identity: async () => ({ kind: 'known', identity: 'north/kim' }) }).adapter)
     expect(await host.ask('account.identity', { account: 'h-1' })).toMatchObject({ ok: false, code: 'unknown_account' })
     expect(decodeFrame(encodeFrame({ v: 1, type: 'request', id: '1', method: 'account.identity', params: { account: 'h-1' } }), 'plugin')).toMatchObject({ ok: false, reason: 'unknown_method' })
+  })
+})
+
+describe('the access token of an OAuth sign-in', () => {
+  const asking = async (handle: FramePeerOptions['handle']) => {
+    const { adapter, seen } = scripted()
+    const { open } = start(adapter, handle)
+    await open()
+    return (refused?: string) => seen.context!.accessToken!(refused)
+  }
+
+  it('is asked of Pandos for the account and no other, each time', async () => {
+    const asked: unknown[] = []
+    const token = await asking(async ({ method, params }) => { asked.push([method, params]); return { token: `t-${asked.length}`, expiresAt: 1_800_000_000_000 } })
+    expect(await token()).toEqual({ kind: 'token', token: 't-1', expiresAt: 1_800_000_000_000 })
+    expect(await token('t-1')).toEqual({ kind: 'token', token: 't-2', expiresAt: 1_800_000_000_000 })
+    expect(asked).toEqual([['credential.token', { account: 'h-1' }], ['credential.token', { account: 'h-1', refused: 't-1' }]])
+  })
+
+  it.each([
+    ['access_revoked', false, 'access_revoked', false], ['unreachable', true, 'unreachable', true], ['rate_limited', true, 'rate_limited', true],
+    ['busy', true, 'unreachable', true], ['unknown_method', false, 'bad_answer', false], ['unknown_account', false, 'bad_answer', false],
+  ] as const)('says why there is none: %s', async (code, retryable, reason, again) => {
+    const token = await asking(async () => { throw new ChannelError(code, retryable) })
+    expect(await token()).toEqual({ kind: 'unavailable', reason, retryable: again })
+  })
+
+  it.each([{ token: '' , expiresAt: 1 }, { token: 'two\nlines', expiresAt: 1 }, { token: 'x' }, {}])('is none when the answer is no token', async (answer) => {
+    const token = await asking(async () => answer)
+    expect(await token()).toEqual({ kind: 'unavailable', reason: 'bad_answer', retryable: false })
   })
 })

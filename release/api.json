@@ -2,7 +2,7 @@
   ".": {
     "values": ["MAX_FILE_BYTES", "defineThreadAdapter", "runChannelPlugin", "sendTool"],
     "types": [
-      "AccountIdentity", "AccountState", "AdapterContext", "ChannelCapability", "ChannelUnavailable", "ChatAccount", "ChatLink", "ChatLookup", "ChatRef", "ChatSendFailure", "ChatSendOutcome",
+      "AccessToken", "AccountIdentity", "AccountState", "AdapterContext", "ChannelCapability", "ChannelUnavailable", "ChatAccount", "ChatLink", "ChatLookup", "ChatRef", "ChatSendFailure", "ChatSendOutcome",
       "FileSendFailure", "FileSendOutcome", "GroupJoin", "GroupJoinFailure", "HostFeature", "LinkMethod", "LinkState", "LinkStatus", "MessageChange", "OutgoingFile", "QuotedMessage",
       "SendReceipt", "SendToolAnswer", "SendToolResult", "SenderKind", "ThreadAccount", "ThreadAdapter", "ThreadFile", "ThreadListener", "ThreadMessage", "ThreadRead", "ThreadRef"
     ]
@@ -10,18 +10,17 @@
   "./tools": {
     "values": ["callerOf", "pandosHost", "runPluginTools", "serveSharedPlugin"],
     "types": [
-      "ChatAnswer", "HostCaller", "McpHttpServer", "PandosHost", "PluginCaller", "PluginHostSettings", "PluginToolsOptions", "SaveFileResult", "SharedPluginOptions",
-      "SharedPluginServer"
+      "ChatAnswer", "HostCaller", "McpHttpServer", "PandosHost", "PluginCaller", "PluginHostSettings", "PluginToolsOptions", "SaveFileResult", "SharedPluginOptions", "SharedPluginServer"
     ]
   },
   "./manifest": {
     "values": ["manifestProblems"],
-    "types": ["ChatToolNames", "HostGrant", "PhoneTexts", "PluginManifest"]
+    "types": ["ChatToolNames", "HostGrant", "OAuthSignIn", "PhoneTexts", "PluginManifest"]
   },
   "./testing": {
     "values": ["channelPartContract", "memoryAccountState", "sendOutcomeOf", "startTestChannel", "startTestTools", "toolPartContract"],
     "types": [
-      "ChannelPartHarness", "TestApi", "TestChannel", "TestChannelOptions", "TestChatCall", "TestLink", "TestPandos", "TestPandosFault", "TestToolResult",
+      "ChannelPartHarness", "TestAccessToken", "TestApi", "TestChannel", "TestChannelOptions", "TestChatCall", "TestLink", "TestPandos", "TestPandosFault", "TestToolResult",
       "TestTools", "TestToolsOptions"
     ]
   }
