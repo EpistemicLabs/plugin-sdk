@@ -2,6 +2,7 @@ import * as http from 'http'
 import type { AddressInfo } from 'net'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { HostFeature } from '../src/index'
 import { channelPartContract, memoryAccountState, startTestChannel } from '../src/testing'
 import type { ChannelPartHarness, TestApi, TestLink } from '../src/testing'
 
@@ -28,6 +29,7 @@ channelPartContract({ describe, it, expect }, 'field notes', notesService)
 
 describe('a channel with a device link', () => {
   const chat = join(__dirname, 'fixtures/notes-chat/plugin.json')
+  const garden = { channelId: 'garden@group', threadTs: '' }
   const pair = async (link: TestLink) => {
     await vi.waitFor(async () => expect((await link.status()).state).toBe('unlinked'))
     expect(await link.start('code', '+491701234567')).toEqual({ state: 'linking', pairingCode: 'MADE-UP' })
@@ -57,6 +59,58 @@ describe('a channel with a device link', () => {
     expect(await channel.chats.find('nowhere')).toBeNull()
     await channel.stop()
   })
+
+  it('hands over what changed in a message, to a host of today', async () => {
+    const channel = await startTestChannel({ manifest: chat, values: {}, link: pair })
+    await channel.chats.send('change', 'Saturday')
+    await vi.waitFor(() => expect(channel.changes).toHaveLength(1))
+    expect(channel.changes[0]).toMatchObject({ message: 'A', id: 'C1', kind: 'edited', text: 'Saturday' })
+    await channel.stop()
+    const before = await startTestChannel({ manifest: chat, values: {}, link: pair, accepts: ['files', 'groups'] })
+    await before.chats.send('change', 'Saturday')
+    expect(before.changes).toEqual([])
+    await before.stop()
+  }, 60_000)
+
+  it('is asked for chats, files and groups as Pandos asks, by a host of today and of before', async () => {
+    const group = { channelId: 'garden@group', threadTs: '' }
+    const channel = await startTestChannel({ manifest: chat, values: {}, link: pair })
+    expect(await channel.chats.sendFile('garden@group', { name: 'a.txt', mimeType: 'text/plain', data: Uint8Array.from([1, 2]) }, 'look')).toEqual({ kind: 'sent', thread: group, ts: 'a.txt/2/look', address: '' })
+    expect(await channel.chats.sendFile('garden@group', { name: 'a.exe', mimeType: 'application/x-msdownload', data: Uint8Array.from([1]) })).toEqual({ kind: 'failed', reason: 'file_not_allowed', retryable: false })
+    expect(await channel.chats.joinGroup('AbC')).toEqual({ kind: 'joined', thread: group, name: 'Garden', size: 3, already: false })
+    expect(await channel.chats.find('garden@group')).toEqual({ thread: group, address: null, group: true })
+    expect(await channel.chats.find('nobody')).toBeNull()
+    await channel.stop()
+    const before = await startTestChannel({ manifest: chat, values: {}, link: pair, accepts: [] })
+    expect(await before.chats.joinGroup('AbC')).toMatchObject({ kind: 'failed', reason: 'not_supported' })
+    await before.stop()
+  }, 60_000)
+
+  it('is refused a file that is no image by a host without files, as by a Pandos of before', async () => {
+    const written = async (accepts?: HostFeature[]) => {
+      const channel = await startTestChannel({ manifest: chat, values: {}, link: pair, ...(accepts ? { accepts } : {}) })
+      for (const text of ['a.pdf', 'a.png']) await channel.chats.send(garden.channelId, text)
+      const read = await channel.read(garden).catch((error: Error) => error.message)
+      await channel.stop()
+      return [channel.messages, read].map((all) => (typeof all === 'string' || all === 'gone' ? all : all.map(({ text, files }) => [text, files?.[0]?.kind])))
+    }
+    const all = [['a.pdf', 'file'], ['a.png', 'image']]
+    expect(await written()).toEqual([all, all])
+    expect(await written(['groups', 'changes'])).toEqual([[['a.png', 'image']], 'the conversation could not be read: bad_answer'])
+  }, 60_000)
+
+  it('has the message of a group taken for one of a direct chat by a host without groups, as by a Pandos of before', async () => {
+    const written = async (accepts?: HostFeature[]) => {
+      const channel = await startTestChannel({ manifest: chat, values: {}, link: pair, ...(accepts ? { accepts } : {}) })
+      await channel.chats.send(garden.channelId, 'Hello')
+      const read = await channel.read(garden)
+      await channel.stop()
+      return [...channel.messages, ...read]
+    }
+    const message = { thread: garden, ts: '0001', sender: { kind: 'contact', name: 'Kim' }, text: 'Hello' }
+    expect(await written()).toEqual([{ ...message, group: { name: 'Garden' } }, { ...message, group: { name: 'Garden' } }])
+    expect(await written(['files', 'changes'])).toEqual([message, message])
+  }, 60_000)
 
   it('ends when its link cannot be made', async () => {
     await expect(startTestChannel({ manifest: chat, values: {}, link: async () => { throw new Error('no phone') } })).rejects.toThrow('no phone')

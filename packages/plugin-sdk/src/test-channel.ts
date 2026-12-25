@@ -2,16 +2,18 @@ import { spawn } from 'child_process'
 import { dirname, join, resolve } from 'path'
 import { readFileSync } from 'fs'
 import type { Duplex } from 'stream'
-import { helloProblem, PROTOCOL_VERSION, readSendOutcome, readThreadPage, startAfter, toChatSendOutcome, toThreadMessage, toThreadRef, toWireThread } from './channel-protocol'
+import { helloProblem, PROTOCOL_VERSION, readFileSendOutcome, readGroupJoin, readSendOutcome, readThreadPage, startAfter, toChatSendOutcome, toMessageChange, toThreadMessage, toThreadRef, toWireThread } from './channel-protocol'
 import type { ChannelCapability } from './channel-capabilities'
-import type { RequestFrame } from './channel-protocol'
+import type { RequestFrame, WireMessage } from './channel-protocol'
 import { ChannelError, FramePeer, resultOf } from './frame-peer'
 import { madeUpToken } from './test-pandos'
 import type { TestAccessToken } from './test-pandos'
-import type { ChatSendOutcome, LinkMethod, LinkStatus } from './chats'
+import type { ChatSendOutcome, FileSendOutcome, GroupJoin, LinkMethod, LinkStatus, OutgoingFile } from './chats'
 import { memoryAccountState } from './memory-account-state'
 import type { AccountState } from './account-state'
-import type { ThreadMessage, ThreadRef } from './threads'
+import { HOST_FEATURES } from './adapter-context'
+import type { HostFeature } from './adapter-context'
+import type { MessageChange, ThreadMessage, ThreadRef } from './threads'
 import { workerEnv } from './worker-env'
 
 /** The device link of the sign-in, as Pandos asks for it when the user links a phone. */
@@ -35,6 +37,8 @@ export interface TestChannelOptions {
   wants?: (thread: ThreadRef) => boolean
   /** Stores a message; the channel is told once it settled. One it throws or rejects for was not stored. */
   store?: (message: ThreadMessage) => void | Promise<void>
+  /** What the host takes beside texts and images; everything there is, unless told otherwise. `[]`: as a Pandos of before, which refuses a file and takes a group for a direct chat. */
+  accepts?: readonly HostFeature[]
   /**
    * For a channel with a device link, which connects only once a phone is linked: called when the sign-in is open and
    * before the channel is waited for, also when `state` holds a link of an earlier start: then there is nothing to do.
@@ -46,6 +50,8 @@ export interface TestChannelOptions {
 export interface TestChannel {
   /** The messages it handed over and that were stored, in order. */
   readonly messages: readonly ThreadMessage[]
+  /** The changes of messages it handed over, in order. */
+  readonly changes: readonly MessageChange[]
   /** What it was asked about: the conversations `wants` heard of. */
   readonly asked: readonly ThreadRef[]
   /** A conversation read back after a cursor (`''`: from its start), page by page as Pandos reads it. */
@@ -60,8 +66,12 @@ export interface TestChannel {
      * that throws, or answers with something else, counts as `failed` with `outcome_unknown`.
      */
     send(to: string, text: string): Promise<ChatSendOutcome>
-    /** The chat of an address or a chat id, null for none. */
-    find(to: string): Promise<{ thread: ThreadRef; address: string | null } | null>
+    /** The same with a file, and what the account's `sendFile` gave back; `not_supported` without one. */
+    sendFile(to: string, file: OutgoingFile, caption?: string): Promise<FileSendOutcome>
+    /** Has it join the group of an invitation; `not_supported` for an account without `joinGroup`. */
+    joinGroup(invite: string): Promise<GroupJoin>
+    /** The chat of an address or a chat id, null for none; `group`: one with several people. */
+    find(to: string): Promise<{ thread: ThreadRef; address: string | null; group?: true } | null>
   }
   /** Ends it as Pandos does, and says how it ended. */
   stop(): Promise<{ code: number | null; killed: boolean }>
@@ -81,17 +91,22 @@ const READ_MS = 60_000
 
 /** Starts a built package's channel, opens a sign-in and has it linked if it needs that; settles once the channel says it is connected. */
 export async function startTestChannel(options: TestChannelOptions): Promise<TestChannel> {
-  const { values, accessToken = madeUpToken, state = memoryAccountState(), wants = () => true, store = () => undefined } = options
+  const { values, accessToken = madeUpToken, state = memoryAccountState(), wants = () => true, store = () => undefined, accepts = HOST_FEATURES } = options
   const { id, version, auth, settings = {}, parts: { channel } } = JSON.parse(readFileSync(options.manifest, 'utf8')) as ManifestParts
   if (!channel) throw new Error('the manifest has no channel')
   const root = dirname(resolve(options.manifest))
   const child = spawn(process.execPath, [join(root, channel.entry)], { cwd: root, env: workerEnv(process.env), stdio: ['ignore', 'inherit', 'inherit', 'pipe'] })
   const ended = new Promise<{ code: number | null; killed: boolean }>((done) => child.once('exit', (code, signal) => done({ code, killed: signal !== null })))
   const messages: ThreadMessage[] = []
+  const changes: MessageChange[] = []
   const asked: ThreadRef[] = []
   const account = 'test-account'
   let connected: () => void
   const connection = new Promise<void>((done) => { connected = done })
+
+  /** As a Pandos of before: a file that is no image does not fit, and it does not know what a group is, so that is a chat like any other. */
+  const isRefused = ({ files = [] }: WireMessage) => !accepts.includes('files') && files.some(({ kind }) => kind !== 'image')
+  const taken = ({ group, ...message }: WireMessage) => toThreadMessage({ ...message, ...(group && accepts.includes('groups') ? { group } : {}) })
 
   const handle = async (request: RequestFrame): Promise<unknown> => {
     // As Pandos: a channel reaches the accounts opened for it and no other.
@@ -115,7 +130,8 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
         return { wanted: wants(thread) }
       }
       case 'message.deliver': {
-        const message = toThreadMessage(request.params.message)
+        if (isRefused(request.params.message)) throw new ChannelError('invalid_request', false)
+        const message = taken(request.params.message)
         try {
           await store(message)
         } catch {
@@ -124,6 +140,10 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
         messages.push(message)
         return { outcome: 'stored' }
       }
+      case 'message.change':
+        if (!accepts.includes('changes')) throw new ChannelError('unknown_method', false)
+        changes.push(toMessageChange(request.params.change))
+        return { outcome: 'stored' }
       case 'credential.token': {
         // Only an OAuth sign-in has one.
         if (auth?.method !== 'oauth2') throw new ChannelError('unknown_method', false)
@@ -156,7 +176,7 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
 
   const hello = await step('plugin.hello', host.ask('plugin.hello', { protocols: [PROTOCOL_VERSION], pandos: '0.0.0-test' }))
   const problem = hello.ok ? helloProblem({ pluginId: id, version, ...channel }, [PROTOCOL_VERSION], hello.result) : hello.code
-  const opened = problem === null ? await step('account.open', host.ask('account.open', { account, settings: named(Object.keys(settings)), secrets: named(channel.secrets ?? []) })) : null
+  const opened = problem === null ? await step('account.open', host.ask('account.open', { account, settings: named(Object.keys(settings)), secrets: named(channel.secrets ?? []), accepts: [...accepts] })) : null
   if (!opened?.ok) {
     child.kill('SIGKILL')
     throw new Error(problem === null ? 'the channel did not open the sign-in: it refused its values' : `what the channel says of itself is not what the manifest says: ${problem}`)
@@ -168,16 +188,18 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
   }
   const chats: TestChannel['chats'] = {
     send: async (to, text) => toChatSendOutcome(readSendOutcome(await step('message.send', host.request('message.send', { account, to, text })))),
+    sendFile: async (to, { data, ...file }, caption = '') => toChatSendOutcome(readFileSendOutcome(await step('message.sendFile', host.request('message.sendFile', { account, to, caption, file: { ...file, data: Buffer.from(data).toString('base64') } })))),
+    joinGroup: async (invite) => readGroupJoin(await step('group.join', host.request('group.join', { account, invite }))),
     async find(to) {
       const found = resultOf(await step('chat.find', host.ask('chat.find', { account, to, ask: false })))
-      return found.outcome === 'found' ? { thread: toThreadRef(found.thread), address: found.address } : null
+      return found.outcome === 'found' ? { thread: toThreadRef(found.thread), address: found.address, ...(found.group ? { group: true } : {}) } : null
     },
   }
   if (options.link) await options.link(link).catch((error: unknown) => { child.kill('SIGKILL'); throw error })
   await step('account.connected', connection)
 
   return {
-    messages, asked, link, chats,
+    messages, changes, asked, link, chats,
     async read(thread, from = '') {
       const found: ThreadMessage[] = []
       let after = startAfter(from)
@@ -188,7 +210,8 @@ export async function startTestChannel(options: TestChannelOptions): Promise<Tes
         const answer = response && readThreadPage(response, question)
         if (!answer?.ok) throw new Error(`the conversation could not be read: ${answer?.code ?? 'no answer'}`)
         if (answer.result.outcome === 'gone') return 'gone'
-        found.push(...answer.result.messages.map(toThreadMessage))
+        if (answer.result.messages.some(isRefused)) throw new Error('the conversation could not be read: bad_answer')
+        found.push(...answer.result.messages.map(taken))
         after = answer.result.next
         if (after === null) return found
       }

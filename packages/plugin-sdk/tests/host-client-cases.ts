@@ -18,6 +18,10 @@ export interface PandosUnderTest {
   files(): { name: string; content: string }[]
   /** Each message that went out. */
   sent(): { to: string; text: string }[]
+  /** Each file that went out to a chat, `content` in base64. */
+  sentFiles(): { to: string; name: string; mimeType: string; content: string; caption: string }[]
+  /** The invitations of the groups it was asked to join. */
+  joined(): string[]
   /** Each thread that was linked to the caller's task. */
   links(): { conversationId: string; threadId: string | null; cursor: string; url: string | null }[]
   /** What it has for the sign-in of the granted key from now on, and which token it was told is refused, for each time it was asked. */
@@ -26,9 +30,9 @@ export interface PandosUnderTest {
   close(): Promise<void>
 }
 
-type Flaw = 'stalls' | 'redirects' | 'fails' | 'mumbles' | 'cuts'
+type Flaw = 'stalls' | 'redirects' | 'fails' | 'mumbles' | 'cuts' | 'older' | 'knows no route'
 
-/** Stands between the client and Pandos, and breaks what comes back. Each way but `cuts` never reaches Pandos. */
+/** Stands between the client and Pandos, and breaks what comes back. Each way but `cuts` never reaches Pandos. `older`: as a Pandos from before a call refuses it. */
 async function between(target: string, flaw: Flaw): Promise<{ url: string; seen(): number; heal(): void; close(): Promise<void> }> {
   let seen = 0
   let broken = true
@@ -38,6 +42,8 @@ async function between(target: string, flaw: Flaw): Promise<{ url: string; seen(
     if (broken && flaw === 'redirects') return void res.writeHead(307, { location: `${target}${req.url ?? ''}` }).end()
     if (broken && flaw === 'fails') return void req.resume().on('end', () => res.writeHead(500, { 'content-type': 'application/json' }).end('{"error":{"code":"INTERNAL","message":"it broke"}}'))
     if (broken && flaw === 'mumbles') return void req.resume().on('end', () => res.writeHead(200).end('fine'))
+    if (broken && flaw === 'older') return void req.resume().on('end', () => res.writeHead(403, { 'content-type': 'application/json' }).end('{"error":{"code":"FORBIDDEN","message":"Cross-origin request refused"}}'))
+    if (broken && flaw === 'knows no route') return void req.resume().on('end', () => res.writeHead(404).end('none'))
     const on = http.request(`${target}${req.url ?? ''}`, { method: req.method, headers: req.headers }, (answer) => {
       if (broken) return void answer.resume().on('end', () => res.destroy())
       res.writeHead(answer.statusCode ?? 0, answer.headers)
@@ -85,6 +91,9 @@ const FILE_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['two\nlines\u0000.txt', 'twolines.txt'], ['what? "a|b": <c>*.md', 'what_ _a_b__ _c__.md'], [' plan.txt ', 'plan.txt'],
   [`${'ä'.repeat(200)}.pdf`, `${'ä'.repeat(125)}.pdf`], [`${'x'.repeat(300)}.${'y'.repeat(20)}`, 'x'.repeat(255)],
 ]
+
+const PLAN = { name: 'plan.pdf', mimeType: 'application/pdf', data: Uint8Array.from([37, 80, 68, 70]) }
+const INVITE = 'https://chat.example/AbC'
 
 const LATER = 'Pandos cannot be reached from this session now; try again in a minute.'
 
@@ -135,25 +144,42 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(pandos.sent()).toHaveLength(3)
     })
 
+    tried('sends a file to a chat, and joins a group', async ({ chats }, as, pandos) => {
+      const answered = { outcome: 'answered', code: null, text: expect.any(String) as string, isError: false }
+      expect(await chats.sendFile(as(), { to: '+49170', file: PLAN, caption: 'the plan' })).toEqual(answered)
+      expect(await chats.sendFile(as(), { to: '+49170', file: PLAN })).toEqual(answered)
+      expect(await chats.joinGroup(as(), { invite: INVITE })).toEqual(answered)
+      const sent = { to: '+49170', name: 'plan.pdf', mimeType: 'application/pdf', content: 'JVBERg==' }
+      expect(pandos.sentFiles()).toEqual([{ ...sent, caption: 'the plan' }, { ...sent, caption: '' }])
+      expect(pandos.joined()).toEqual([INVITE])
+    })
+
+    tried('sends a file once per send id, and each new one once', async ({ chats }, as, pandos) => {
+      for (const sendId of ['id-1', 'id-1', undefined, undefined]) expect(await chats.sendFile(as(), { to: '+49170', file: PLAN, sendId })).toMatchObject({ outcome: 'answered', isError: false })
+      expect(pandos.sentFiles()).toHaveLength(3)
+    })
+
     const refused = async (host: Host, as: () => HostCaller, code: string) => {
       expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf('x') })).toEqual({ outcome: 'refused', status: 403, code })
       const no = { outcome: 'refused', code, text: expect.stringMatching(/plugin|assertion/) as string, isError: true }
       expect(await host.chats.send(as(), { to: '+49170', text: 'Hello' })).toEqual(no)
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN })).toEqual(no)
+      expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(no)
       expect(await host.chats.read(as())).toEqual(no)
     }
     tried('is refused without the grant, and with a wrong key', async (_host, as, pandos) => {
       for (const pluginKey of [pandos.keys.bare, 'another-key']) await refused(pandosHost({ url: pandos.url, pluginKey }), as, 'FORBIDDEN')
-      expect([pandos.files(), pandos.sent()]).toEqual([[], []])
+      expect([pandos.files(), pandos.sent(), pandos.sentFiles(), pandos.joined()]).toEqual([[], [], [], []])
     })
     tried('is refused for a caller of more than a minute ago', async (host, as, pandos) => {
       await refused(host, () => as(true), 'FORBIDDEN')
-      expect([pandos.files(), pandos.sent()]).toEqual([[], []])
+      expect([pandos.files(), pandos.sent(), pandos.sentFiles(), pandos.joined()]).toEqual([[], [], [], []])
     })
     tried('is refused for a caller that served a call before', async (host, as, pandos) => {
       const caller = as()
       expect(await host.chats.read(caller)).toMatchObject({ outcome: 'answered' })
       await refused(host, () => caller, 'REPLAYED')
-      expect([pandos.files(), pandos.sent()]).toEqual([[], []])
+      expect([pandos.files(), pandos.sent(), pandos.sentFiles(), pandos.joined()]).toEqual([[], [], [], []])
     })
 
     tried('stores up to 25 files for one tool call, one after the other and under one caller', async (host, as, pandos) => {
@@ -223,6 +249,17 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
     tried('says what of a request does not fit', async (host, as) => {
       expect(await host.chats.send(as(), { to: '+49170', text: 'x'.repeat(4097) })).toMatchObject({ outcome: 'refused', code: 'INVALID_INPUT', isError: true, text: expect.stringContaining('text: ') as string })
       expect(await host.saveFile(as(), { name: ' ', body: bodyOf('x') })).toEqual({ outcome: 'refused', status: 400, code: 'INVALID_INPUT' })
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: { ...PLAN, name: '' } })).toMatchObject({ outcome: 'refused', code: 'INVALID_INPUT', text: expect.stringContaining('name: ') as string })
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: { ...PLAN, data: new Uint8Array() } })).toMatchObject({ outcome: 'refused', code: 'INVALID_INPUT', text: expect.stringContaining('data: ') as string })
+      expect(await host.chats.joinGroup(as(), { invite: '' })).toMatchObject({ outcome: 'refused', code: 'INVALID_INPUT', text: expect.stringContaining('invite: ') as string })
+    })
+    tried('sends a file of 10 MB to a chat, and none over it', async (host, as, pandos) => {
+      const most = 10 * 1024 * 1024
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: { ...PLAN, data: new Uint8Array(most) } })).toMatchObject({ outcome: 'answered', isError: false })
+      for (const size of [most + 1, 2 * most]) expect(await host.chats.sendFile(as(), { to: '+49170', file: { ...PLAN, data: new Uint8Array(size) } })).toEqual({ outcome: 'refused', code: 'FILE_TOO_LARGE', text: 'A file in a chat can be at most 10 MB.', isError: true })
+      expect(pandos.sentFiles()).toHaveLength(1)
+      // Any other call that large is one that does not fit.
+      expect(await host.chats.joinGroup(as(), { invite: 'x'.repeat(2 * most) })).toMatchObject({ outcome: 'refused', code: 'INVALID_INPUT', isError: true })
     })
     tried('stores no empty file, and none over 50 MB', async (host, as, pandos) => {
       expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf() })).toEqual({ outcome: 'refused', status: 400, code: 'EMPTY_FILE' })
@@ -236,6 +273,8 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
 
     const unknown = (reason: string) => ({ outcome: 'unknown', reason })
     const lostSend = { outcome: 'unknown', code: null, isError: true, sendId: expect.stringMatching(/^\S+$/) as string, text: expect.stringMatching(/not known whether the message went out[^]*\nsend_id: \S+$/) as string }
+    const lostFile = { ...lostSend, text: expect.stringMatching(/not known whether the file went out[^]*same file[^]*\nsend_id: \S+$/) as string }
+    const lostJoin = { outcome: 'unknown', code: null, isError: true, text: expect.stringMatching(/not known whether the group was joined.*again with the same invitation/) as string }
     const lostRead = { outcome: 'unknown', code: null, isError: true, text: LATER }
     broken('gives up on a Pandos that takes nothing', 'stalls', async (host, as) => {
       const { body, letGo } = endless(1 << 20)
@@ -243,23 +282,39 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(letGo()).toBe(true)
       expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf('x') })).toEqual(unknown('timeout'))
       expect(await host.chats.send(as(), { to: '+49170', text: 'Hello' })).toEqual(lostSend)
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN })).toEqual(lostFile)
+      expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(lostJoin)
       expect(await host.chats.link(as(), { chat: '+49170' })).toEqual(lostRead)
     })
     broken('follows no redirect', 'redirects', async (host, as, pandos, middle) => {
       expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf('x') })).toEqual(unknown('unreachable'))
       expect(await host.chats.send(as(), { to: '+49170', text: 'Hello' })).toEqual(lostSend)
-      expect(middle.seen()).toBe(2)
-      expect([pandos.files(), pandos.sent()]).toEqual([[], []])
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN })).toEqual(lostFile)
+      expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(lostJoin)
+      expect(middle.seen()).toBe(4)
+      expect([pandos.files(), pandos.sent(), pandos.sentFiles(), pandos.joined()]).toEqual([[], [], [], []])
     })
     broken('takes a failure of Pandos for no refusal', 'fails', async (host, as) => {
       expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf('x') })).toEqual(unknown('failed'))
       expect(await host.chats.send(as(), { to: '+49170', text: 'Hello', sendId: 'mine' })).toEqual({ ...lostSend, sendId: 'mine', text: expect.stringMatching(/\nsend_id: mine$/) as string })
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN, sendId: 'mine' })).toEqual({ ...lostFile, sendId: 'mine', text: expect.stringMatching(/\nsend_id: mine$/) as string })
+      expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(lostJoin)
       expect(await host.chats.find(as(), { query: 'Kim' })).toEqual(lostRead)
       expect(await host.accessToken()).toEqual({ kind: 'unavailable', reason: 'unreachable', retryable: true })
+    })
+    for (const flaw of ['older', 'knows no route'] as const) broken(`says of a Pandos from before files and groups that it cannot do them yet (${flaw})`, flaw, async (host, as) => {
+      for (const answer of [await host.chats.sendFile(as(), { to: '+49170', file: PLAN }), await host.chats.joinGroup(as(), { invite: INVITE })]) {
+        expect(answer).toEqual({ outcome: 'refused', code: 'NOT_SUPPORTED', isError: true, text: expect.stringMatching(/^This Pandos cannot .* yet: nothing .*trying again does not help/) as string })
+      }
+    })
+    broken('leaves any other call of such a Pandos in its words', 'older', async (host, as) => {
+      expect(await host.chats.read(as())).toEqual({ outcome: 'refused', code: 'FORBIDDEN', isError: true, text: 'Cross-origin request refused' })
     })
     broken('takes an answer it cannot read for none', 'mumbles', async (host, as) => {
       expect(await host.saveFile(as(), { name: 'a.txt', body: bodyOf('x') })).toEqual(unknown('bad_answer'))
       expect(await host.chats.send(as(), { to: '+49170', text: 'Hello' })).toEqual(lostSend)
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN })).toEqual(lostFile)
+      expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(lostJoin)
       expect(await host.chats.read(as())).toEqual(lostRead)
       expect(await host.accessToken()).toEqual({ kind: 'unavailable', reason: 'bad_answer', retryable: false })
     })
@@ -271,6 +326,17 @@ export function hostClientCases(test: TestApi, name: string, make: () => Promise
       expect(lost.text.endsWith(`\nsend_id: ${lost.sendId}`)).toBe(true)
       expect(await host.chats.send(as(), { to: '+49170', text: 'Hello', sendId: lost.sendId })).toMatchObject({ outcome: 'answered' })
       expect(pandos.sent()).toEqual([{ to: '+49170', text: 'Hello' }])
+    })
+    broken('does the same with a file, and joins a group once that is asked for again', 'cuts', async (host, as, pandos, middle) => {
+      const lost = await host.chats.sendFile(as(), { to: '+49170', file: PLAN })
+      expect(lost).toEqual(lostFile)
+      expect(await host.chats.joinGroup(as(), { invite: INVITE })).toEqual(lostJoin)
+      middle.heal()
+      expect(lost.text.endsWith(`\nsend_id: ${lost.sendId}`)).toBe(true)
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: PLAN, sendId: lost.sendId })).toMatchObject({ outcome: 'answered', isError: false })
+      expect(await host.chats.sendFile(as(), { to: '+49170', file: { ...PLAN, name: 'other.pdf' }, sendId: lost.sendId })).toMatchObject({ outcome: 'answered' })
+      expect(pandos.sentFiles()).toHaveLength(1)
+      expect(await host.chats.joinGroup(as(), { invite: INVITE })).toMatchObject({ outcome: 'answered', isError: false })
     })
     it('lets the source go and says so when the request cannot be made', async () => {
       for (const [url, assertion] of [['no address', 'x'], ['http://127.0.0.1:9', 'two\nlines']]) {

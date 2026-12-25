@@ -419,6 +419,8 @@ Two things are apart from that: up to 25 files, and `accessToken`, which takes n
 | Call | Grant | Answers |
 | --- | --- | --- |
 | `pandos.chats.send(caller, { to, text, sendId? })` | `chats` | sends through the channel, and links the chat to the caller's task |
+| `pandos.chats.sendFile(caller, { to, file, caption?, sendId? })` | `chats` | the same with a file, `{ name, mimeType, data }`, at most 10 MB |
+| `pandos.chats.joinGroup(caller, { invite })` | `chats` | joins the group of an invitation for the caller's task, which alone reads it and writes in it then |
 | `pandos.chats.read(caller, { chat?, limit? })` | `chats` | the last messages: 30, at most 200; without `chat`, of the task's one chat |
 | `pandos.chats.find(caller, { query })` | `chats` | chats by a contact's name or address |
 | `pandos.chats.link(caller, { chat })` | `chats` | has the chat's messages reach the caller's task |
@@ -444,14 +446,15 @@ what a file name cannot hold, and shortens a long one. It gives `refused` with `
 | `REPLAYED` | the caller served a call before | to call the tool again. When it happens each time, the tool makes two calls to Pandos in one: that is for you to change |
 | `INVALID_INPUT` | something of the call does not fit; for a file, it has no name or broke off | what to change. The `text` of a chat call names it |
 | `UNKNOWN_SESSION` | Pandos does not know the calling session any more, or it moved to another space | that nothing was saved, and that trying again does not help |
-| `FILE_TOO_LARGE` | the file is over 50 MB | that, and where else to find the file |
+| `FILE_TOO_LARGE` | the file is over 50 MB, or over 10 MB for a chat | that, and where else to find the file |
 | `EMPTY_FILE` | the file holds nothing | that there is nothing to save |
+| `NOT_SUPPORTED` | this Pandos is older than `sendFile` and `joinGroup` | that the user updates Pandos first. The `text` says it |
 
 More codes can come, and `code` can be null: keep a branch for one you do not know, that says nothing was done.
 
 Nothing is tried twice. **A message** whose outcome is unknown can be asked about: `sendId` is its id, which `text` names too, and the same message
-with that `sendId` is sent at most once. So give your tool an optional input for it. **A file** has no such id: saved again after `unknown`,
-there may be a second copy.
+with that `sendId` is sent at most once. So give your tool an optional input for it. The same goes for **a file to a chat**. **A group** is joined once, however
+often it is asked for. **A file for the session** has no such id: saved again after `unknown`, there may be a second copy.
 
 `saveFile` gives up when Pandos takes nothing for 30 seconds. It does not time your source: it waits for a `body` that stops giving anything.
 Give the request that brings the file a timeout of its own, as the example does.
@@ -480,7 +483,7 @@ everything else it throws or answers `unknown`. Never follow a redirect with a s
 ## The channel
 
 `runChannelPlugin(adapter, { pluginId, version, protocols, capabilities })` runs it. The adapter is made with `defineThreadAdapter`:
-`{ type, configSchema, createThreads(config, { accountId, spaces, state, keeps, accessToken }) }`. `config` holds the sign-in's settings and the secrets
+`{ type, configSchema, createThreads(config, { accountId, spaces, state, keeps, accepts, accessToken }) }`. `config` holds the sign-in's settings and the secrets
 named in `parts.channel.secrets`, all as text: a `boolean` is `"true"` or `"false"`.
 
 **All sign-ins of a channel plugin share one process.** Keep what belongs to an account inside `createThreads`, never in a shared variable of
@@ -530,7 +533,7 @@ async identity() {
 
 `state` is what a sign-in keeps between starts, by key, as bytes. A `set` writes all of its entries or none; `null` deletes one.
 
-An image comes as a `ThreadFile` with its bytes, at most 10 MB; other media as a placeholder text.
+An image comes as a `ThreadFile` with its bytes, at most 10 MB; other media as a placeholder text, or as a file (below).
 
 ### Chats
 
@@ -547,6 +550,40 @@ It differs in this:
 - `chatOf(to)` and `addressOf(thread)` turn an address into a chat and back without asking the service. `lookup(address)` asks it.
 - `link` is the device link of a phone, below. **A channel with a `token` sign-in has nothing to link**, but still has `link`: `status()` says
   `connected` or `connecting`, `start` the same, and `unlink` answers `{ confirmed: true }`.
+
+### Files, groups and changes
+
+All three are optional, and an older Pandos knows none of them. `accepts` of what `createThreads` gets names those this one takes: `files`, `groups`, `changes`.
+It is left out by a Pandos from before. Hand over only what it names: an older one refuses a message with a file that is no image, and takes a group's message for one
+of a direct chat. In place of a file leave a placeholder text, in place of a group's message nothing.
+
+**Files.** One comes as a `ThreadFile` of kind `file`, with the `name` its sender gave it, at most `MAX_FILE_BYTES` (10 MB) and one a message.
+`sendFile(to, file, caption)` sends one, `''` for no caption. It answers as `send` does, and also `file_not_allowed` for a type, name or size you do not send.
+Without the method Pandos says that the plugin cannot.
+
+**Groups.**
+
+- `joinGroup(invite)` joins the group of an invitation. It answers `joined` with the chat, its name, its size when you know it, and whether the account was in it before
+  (`already`); `waiting` when an admin has to let the account in; or `failed` with a reason and whether a retry can help: `invalid_invite`, `not_connected`, `logged_out`, `unreachable`.
+- `chatOf` gives a group's chat with `group: true`, and only for one that was joined this way.
+- Pandos keeps a group's messages for the task that joined it. They wake nobody and never come to the Inbox: the task reads them when it wants. So ask `wants`
+  before you fetch or write down anything of a group.
+- What comes of a group before its join was answered, hold back, and hand it over after the answer went out: `setImmediate` once `joinGroup` returned is late enough. Before that
+  `wants` says false.
+- A message has `group: { name }`, and the member who wrote as its `sender`.
+- `replyTo` is the message another one quotes. It comes from whoever answers, and proves nothing about what was written.
+
+**Changes.** `listener.onChange(change)` takes what happened to a message that was handed over before: `edited` with all of its new text, `deleted`, or a `reaction`, where `''`
+takes it back. It is there only when `accepts` has `changes`.
+
+- Changes go through the same queue as messages, so one comes after its message. `onChange` settles as `onMessage` does: `discarded` also when the message is not there, or
+  may not be changed by whoever did it.
+- `message` names the message: by its `id`, or by its `ts` when you gave it none. `id` is the change's own, the same when it is handed over again.
+- `at` is when your channel got it, in milliseconds. The clock of whoever wrote it may be wrong, and a slow one would make a new change look old. Of two changes the later one
+  counts, of two at the same time the one that comes last. A whole second stands for a time known no closer.
+- Only its writer changes a message, and in a group whoever runs it may delete one: say `admin` when you found that they do. So give each message in a group the
+  `id` of its sender, the same in their messages and changes.
+- Pandos keeps no text and no file of a deleted message. An edit of a message its task has read wakes the task once. A deletion, a reaction, and anything in a group wake nobody.
 
 ### Linking a phone
 
@@ -579,17 +616,17 @@ link needs (its keys) is kept in `state`, never in a setting.
 | --- | --- |
 | `toolPartContract`, `channelPartContract` | what every built part must do, its `plugin.json` included; call them with the runner's `describe`, `it` and `expect` |
 | `startTestTools` | starts a built tool server and calls it as Pandos does; `pandos` is the made-up Pandos it calls back |
-| `startTestChannel` | starts a built channel: `messages` it handed over, `read` a conversation, `identity`, `chats.send` and `chats.find` as Pandos asks for them, `link` |
+| `startTestChannel` | starts a built channel: `messages` and `changes` it handed over, `read` a conversation, `identity`, `chats.send`, `sendFile`, `joinGroup` and `find` as Pandos asks for them, `link` |
 | `sendOutcomeOf` | what Pandos understands of a send tool's answer |
 | `memoryAccountState` | what a sign-in keeps, in memory; pass the same one on to try a restart |
 
 The made-up Pandos checks the key, the grants and the caller of each call back, and accepts a caller once, as the real one does.
 For an `oauth2` sign-in both `startTestTools` and `startTestChannel` take `accessToken(refused?)`: what Pandos has when it is asked.
 
-- `pandos.calls` and `pandos.files`: what it was asked and what it stored. A `send` says in `sent` whether it went out or was one it had sent before.
+- `pandos.calls` and `pandos.files`: what it was asked and what it stored. A `send` or `send-file` says in `sent` whether it went out or was one it had sent before.
 - `pandos.answer('read', 'kim: Hello')`: what it answers a kind of call with from now on.
 - `pandos.next(fault)`: what happens to the next call back. `refused`: the grant is gone. `reused`, `expired`: the caller is not accepted.
-  `lost`: Pandos does what was asked, and the answer never comes.
+  `lost`: Pandos does what was asked, and the answer never comes. `older`: a Pandos from before files and groups, which refuses `sendFile` and `joinGroup`.
 
 `chats.send(to, text)` of a channel gives what your `send` answered, as Pandos understands it:
 
@@ -598,6 +635,9 @@ For an `oauth2` sign-in both `startTestTools` and `startTestChannel` take `acces
 | `{ kind: 'sent', thread: { channelId, threadTs }, ts, address }` | it went out, in this chat (`threadTs` is `''`) and under this id |
 | `{ kind: 'failed', reason, retryable }` | it did not go out, for one of the reasons `send` can give |
 | `{ kind: 'failed', reason: 'outcome_unknown', retryable: false }` | it may have gone out. Also when `send` threw, or answered something Pandos cannot read |
+
+`chats.sendFile` gives the same of your `sendFile`, and `chats.joinGroup` what your `joinGroup` answered; both say `not_supported` for an account without the method. Give
+`startTestChannel` `accepts: []` to play a Pandos from before files, groups and changes.
 
 What `channelPartContract` makes has `write(room, text)`: a person writes in a conversation. `room` is a name the contract makes up (`'one'`,
 `'quiet'`), the same one for the same conversation: turn it into whatever your service has, a new conversation for a new name.

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { decodeFrame, encodeFrame, helloProblem, MAX_FRAME_BYTES, MAX_STATE_WRITE, readResult, readSendOutcome, readThreadPage, refusalOf, startAfter, toThreadMessage, toWireMessage } from '../src/channel-protocol'
+import { decodeFrame, encodeFrame, helloProblem, MAX_FRAME_BYTES, MAX_STATE_WRITE, readFileSendOutcome, readGroupJoin, readResult, readSendOutcome, readThreadPage, refusalOf, startAfter, toMessageChange, toThreadMessage, toWireChange, toWireMessage } from '../src/channel-protocol'
+import { MAX_FILE_BYTES } from '../src/chats'
 import type { Frame, WireMessage } from '../src/channel-protocol'
-import type { ThreadMessage } from '../src/threads'
+import type { MessageChange, ThreadMessage } from '../src/threads'
 
 const message: WireMessage = {
   thread: { conversationId: 'room/7', threadId: 'n-900' }, messageId: 'n-917', cursor: '0000000917',
@@ -128,6 +129,14 @@ describe('readResult', () => {
   })
 })
 
+describe('account.open', () => {
+  it('reads what the host accepts, also when it says nothing or more than is known today', () => {
+    const opened = (params: object) => decodeFrame(wire({ ...open, params: { ...open.params, ...params } }), 'host')
+    expect(opened({})).toEqual({ ok: true, frame: open })
+    expect(opened({ accepts: ['files', 'holograms'] })).toMatchObject({ ok: true, frame: { params: { accepts: ['files', 'holograms'] } } })
+  })
+})
+
 describe('link.start', () => {
   const start = (params: object) => decodeFrame(wire({ v: 1, type: 'request', id: 'h-1', method: 'link.start', params: { account: 'h-1', ...params } }), 'host')
 
@@ -154,6 +163,60 @@ describe('readSendOutcome', () => {
     ...(['internal', 'unreachable', 'cancelled', 'busy', 'rate_limited', 'unknown_account'] as const).map((code): [string, Parameters<typeof readSendOutcome>[0]] => [`the retryable error ${code}`, { v: 1, type: 'response', id: 'x', ok: false, error: { code, retryable: true } }]),
   ])('counts %s as unknown, which is never sent again', (_what, response) => {
     expect(readSendOutcome(response)).toEqual({ outcome: 'unknown' })
+  })
+})
+
+describe('files that go out', () => {
+  const answered = (result: unknown) => ({ v: 1 as const, type: 'response' as const, id: 'x', ok: true as const, result })
+  const refused = (code: 'unknown_method' | 'invalid_request' | 'internal' | 'busy') => ({ v: 1 as const, type: 'response' as const, id: 'x', ok: false as const, error: { code, retryable: false } })
+
+  it('fits the largest file with its caption into one frame', () => {
+    const file = { name: 'plan.pdf', mimeType: 'application/pdf', data: Buffer.alloc(MAX_FILE_BYTES, 7).toString('base64') }
+    const frame: Frame = { v: 1, type: 'request', id: 'h-1', method: 'message.sendFile', params: { account: 'h-1', to: '+4915550000', caption: 'ü'.repeat(4_096), file } }
+    expect(decodeFrame(encodeFrame(frame), 'host')).toMatchObject({ ok: true })
+  })
+
+  it('hands on what the plugin says for sure', () => {
+    const sent = { outcome: 'sent', thread: chatMessage.thread, messageId: 'n-1', cursor: '0001' }
+    expect(readFileSendOutcome(answered(sent))).toEqual(sent)
+    expect(readFileSendOutcome(answered({ outcome: 'not_sent', reason: 'file_not_allowed', retryable: false }))).toEqual({ outcome: 'not_sent', reason: 'file_not_allowed', retryable: false })
+  })
+
+  it('knows that nothing went out from a plugin that sends no files, or refused the request', () => {
+    expect(readFileSendOutcome(refused('unknown_method'))).toEqual({ outcome: 'not_sent', reason: 'not_supported', retryable: false })
+    expect(readFileSendOutcome(refused('invalid_request'))).toEqual({ outcome: 'not_sent', reason: 'file_not_allowed', retryable: false })
+  })
+
+  it.each([['no answer', null], ['an error on the way', refused('internal')], ['a retryable error', refused('busy')], ['an answer that cannot be read', answered({ outcome: 'sent' })]])('counts %s as unknown, which is never sent again', (_what, response) => {
+    expect(readFileSendOutcome(response)).toEqual({ outcome: 'unknown' })
+  })
+
+  it('has no such reason for a text', () => {
+    expect(readSendOutcome(answered({ outcome: 'not_sent', reason: 'file_not_allowed', retryable: false }))).toEqual({ outcome: 'unknown' })
+  })
+})
+
+describe('readGroupJoin', () => {
+  const answered = (result: unknown) => ({ v: 1 as const, type: 'response' as const, id: 'x', ok: true as const, result })
+  const group = { conversationId: '1203@group', threadId: null }
+
+  it('names the group and its size', () => {
+    expect(readGroupJoin(answered({ kind: 'joined', thread: group, name: 'Garden', size: 12, already: false }))).toEqual({ kind: 'joined', thread: { channelId: '1203@group', threadTs: '' }, name: 'Garden', size: 12, already: false })
+    expect(readGroupJoin(answered({ kind: 'waiting', name: 'Garden', size: 12 }))).toEqual({ kind: 'waiting', name: 'Garden', size: 12 })
+    expect(readGroupJoin(answered({ kind: 'failed', reason: 'invalid_invite', retryable: false }))).toEqual({ kind: 'failed', reason: 'invalid_invite', retryable: false })
+  })
+
+  it('takes an older plugin as one that joins no groups', () => {
+    expect(readGroupJoin({ v: 1, type: 'response', id: 'x', ok: false, error: { code: 'unknown_method', retryable: false } })).toEqual({ kind: 'failed', reason: 'not_supported', retryable: false })
+  })
+
+  const failed = (code: 'busy' | 'invalid_request', retryable: boolean) => ({ v: 1 as const, type: 'response' as const, id: 'x', ok: false as const, error: { code, retryable } })
+  it.each([['an answer that cannot be read', answered({ kind: 'joined', name: 'Garden' })], ['a request the plugin cannot take', failed('invalid_request', false)]])('says of %s that asking again does not help', (_what, response) => {
+    expect(readGroupJoin(response)).toEqual({ kind: 'failed', reason: 'unreachable', retryable: false })
+  })
+
+  it.each([['no answer', null], ['a failure that passes', failed('busy', true)]])('lets %s be asked again: joining twice joins once', (_what, response) => {
+    expect(readGroupJoin(response)).toEqual({ kind: 'failed', reason: 'unreachable', retryable: true })
   })
 })
 
@@ -227,6 +290,8 @@ describe('helloProblem', () => {
 })
 
 describe('messages of today’s adapters', () => {
+  const chat = { channelId: '4915550000@s.whatsapp.net', threadTs: '' }
+
   it.each<[string, ThreadMessage]>([
     ['Slack', { thread: { channelId: 'C1', threadTs: '1764480000.000100' }, ts: '1764480001.000100', sender: { kind: 'member', name: 'Kim' }, text: 'Friday' }],
     ['WhatsApp', { thread: { channelId: '4915550000@s.whatsapp.net', threadTs: '' }, ts: '1764480001.ABC', sender: { kind: 'contact', name: 'Kim', address: '+4915550000' }, text: '', files: [{ kind: 'image', mimeType: 'image/png', data: Uint8Array.from([1, 2, 255]) }] }],
@@ -236,12 +301,20 @@ describe('messages of today’s adapters', () => {
     expect(toThreadMessage(frame.frame.params.message)).toEqual(original)
   })
 
+  it.each<[string, Partial<ThreadMessage>]>([
+    ['a document with its name', { files: [{ kind: 'file', mimeType: 'application/pdf', name: 'plan.pdf', data: Uint8Array.from([1]) }] }],
+    ['a group message that quotes a member', { group: { name: 'Garden' }, replyTo: { sender: { kind: 'contact', address: '+4915550001' }, text: 'Who brings soil?' } }],
+    ['a quote whose sender is not known', { replyTo: { sender: { kind: 'unknown' }, text: '' } }],
+  ])('keep what a chat has beside its text: %s', (_what, more) => {
+    const original: ThreadMessage = { thread: chat, ts: '1.A', sender: { kind: 'contact', name: 'Kim', address: '+4915550000' }, text: 'Me', ...more }
+    expect(overTheWire(original)).toEqual(original)
+  })
+
   const overTheWire = (original: ThreadMessage) => {
     const read = decodeFrame(encodeFrame({ v: 1, type: 'request', id: '1', method: 'message.deliver', params: { account: 'h', message: toWireMessage(original) } }), 'plugin')
     if (!read.ok || read.frame.type !== 'request' || read.frame.method !== 'message.deliver') throw new Error('refused')
     return toThreadMessage(read.frame.params.message)
   }
-  const chat = { channelId: '4915550000@s.whatsapp.net', threadTs: '' }
 
   // The sender chooses these: a refused message would hold up every later one of the account.
   it('cuts what a sender made too long, and says so in the text', () => {
@@ -250,6 +323,20 @@ describe('messages of today’s adapters', () => {
     expect(hostile.text.length).toBeLessThanOrEqual(200_000)
     expect(hostile.text.endsWith('[message cut]')).toBe(true)
     expect(hostile.files?.[0].mimeType).toHaveLength(100)
+  })
+
+  it('cuts the names and the quote a sender made too long', () => {
+    const hostile = overTheWire({ thread: chat, ts: '1.A', sender: { kind: 'contact', name: 'Kim' }, text: '', group: { name: 'g'.repeat(500) }, replyTo: { sender: { kind: 'contact' }, text: 'q'.repeat(5_000) }, files: [{ kind: 'file', mimeType: 'text/plain', name: 'f'.repeat(500), data: Uint8Array.from([1]) }] })
+    expect(hostile.group?.name).toHaveLength(200)
+    expect(hostile.files?.[0].name).toHaveLength(200)
+    expect(hostile.replyTo?.text).toHaveLength(1_000)
+    expect(hostile.replyTo?.text.endsWith('[message cut]')).toBe(true)
+  })
+
+  it('says which kind of file it left out', () => {
+    const left = overTheWire({ thread: chat, ts: '1.A', sender: { kind: 'contact', name: 'Kim' }, text: 'here', files: [{ kind: 'file', mimeType: 'application/pdf', name: 'big.pdf', data: new Uint8Array(MAX_FILE_BYTES + 1) }] })
+    expect(left).toMatchObject({ text: 'here\n[1 file left out]' })
+    expect(left.files).toBeUndefined()
   })
 
   it('writes an id with other characters as the same cursor each time, and two ids as two', () => {
@@ -265,5 +352,65 @@ describe('messages of today’s adapters', () => {
 
   it('stores a message of another provider under its cursor, which sorts, not its id, which may not', () => {
     expect(toThreadMessage(message)).toMatchObject({ thread: { channelId: 'room/7', threadTs: 'n-900' }, ts: '0000000917' })
+  })
+})
+
+describe('a message with an id of its own', () => {
+  const chat = { channelId: 'chat-1', threadTs: '' }
+  const original: ThreadMessage = { thread: chat, ts: '1.A', id: 'A', sender: { kind: 'contact', name: 'Kim', id: 'member-1' }, text: 'Friday' }
+
+  it('names it beside its place in the order, and both come back', () => {
+    expect(toWireMessage(original)).toMatchObject({ messageId: 'A', cursor: '1.A' })
+    expect(toThreadMessage(toWireMessage(original))).toEqual(original)
+  })
+
+  it('has none when its channel names it by its place alone', () => {
+    const { id: _id, ...plain } = original
+    expect(toWireMessage(plain)).toMatchObject({ messageId: '1.A', cursor: '1.A' })
+    expect(toThreadMessage(toWireMessage(plain))).not.toHaveProperty('id')
+  })
+
+  it.each(['', 'a\nb', 'x'.repeat(201)])('goes on with a stand-in for one that is no id, the one a change of it has too: %j', (id) => {
+    const wired = toWireMessage({ ...original, id, sender: { ...original.sender, id } })
+    const change = toWireChange({ thread: chat, message: id, id, at: 1_764_480_001_250, by: original.sender, kind: 'deleted' })
+    expect(wired.messageId).not.toBe('1.A')
+    expect(change).toMatchObject({ messageId: wired.messageId })
+    // The same each time, so a change that is handed over again is known.
+    expect(change.changeId).toBe(toWireChange({ thread: chat, message: id, id, at: 1_764_480_001_250, by: original.sender, kind: 'deleted' }).changeId)
+    expect(wired.sender).not.toHaveProperty('id')
+  })
+})
+
+describe('a change of a message', () => {
+  const change = { thread: { channelId: 'chat-1', threadTs: '' }, message: 'A', id: 'C1', at: 1_764_480_001_250, by: { kind: 'contact' as const, name: 'Kim', address: '+4915550000', id: 'member-1' } }
+  const asked = (given: MessageChange) => decodeFrame(encodeFrame({ v: 1, type: 'request', id: '1', method: 'message.change', params: { account: 'h', change: toWireChange(given) } }), 'plugin')
+  const overTheWire = (given: MessageChange) => {
+    const read = asked(given)
+    if (!read.ok || read.frame.type !== 'request' || read.frame.method !== 'message.change') throw new Error('refused')
+    return toMessageChange(read.frame.params.change)
+  }
+
+  it.each<MessageChange>([
+    { ...change, kind: 'edited', text: 'Saturday' }, { ...change, kind: 'deleted' }, { ...change, kind: 'deleted', group: true, admin: true },
+    { ...change, kind: 'reaction', emoji: '👍' }, { ...change, kind: 'reaction', emoji: '' },
+  ])('comes back as it was handed over: $kind', (given) => {
+    expect(overTheWire(given)).toEqual(given)
+  })
+
+  it('cuts a text and a name that are too long, and refuses a reaction that is', () => {
+    const long = overTheWire({ ...change, by: { ...change.by, name: 'n'.repeat(500) }, kind: 'edited', text: 'x'.repeat(300_000) })
+    expect(long).toMatchObject({ text: expect.stringMatching(/\[message cut\]$/), by: { name: 'n'.repeat(200) } })
+    expect(asked({ ...change, kind: 'reaction', emoji: 'x'.repeat(64) })).toMatchObject({ ok: true })
+    expect(asked({ ...change, kind: 'reaction', emoji: 'x'.repeat(65) })).toMatchObject({ ok: false, reason: 'invalid' })
+  })
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 1e300])('counts as made now when its time is %s: refused, it would be lost', (at) => {
+    const before = Date.now()
+    expect(overTheWire({ ...change, at, kind: 'deleted' }).at).toBeGreaterThanOrEqual(before)
+  })
+
+  it('names a message by its place in the order as a message without an id is kept', () => {
+    const kept = toThreadMessage(toWireMessage({ thread: change.thread, ts: '1.a\nb', sender: { kind: 'contact', name: 'Kim' }, text: '' }))
+    expect(overTheWire({ ...change, message: '1.a\nb', kind: 'deleted' }).message).toBe(kept.ts)
   })
 })

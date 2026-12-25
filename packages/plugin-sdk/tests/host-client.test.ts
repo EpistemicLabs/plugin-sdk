@@ -19,11 +19,30 @@ hostClientCases({ describe, it, expect }, 'the Pandos of the test kit', async ()
     url: pandos.url, keys: { granted: 'a-key', bare: 'b-key' }, caller: mint,
     files: () => pandos.files.map(({ name, content }) => ({ name, content: Buffer.from(content).toString() })),
     sent: () => pandos.calls.flatMap((call) => (call.call === 'send' && call.sent ? [{ to: call.to, text: call.text }] : [])),
+    sentFiles: () => pandos.calls.flatMap((call) => (call.call === 'send-file' && call.sent ? [{ to: call.to, name: call.file.name, mimeType: call.file.mimeType, content: Buffer.from(call.file.data).toString('base64'), caption: call.caption }] : [])),
+    joined: () => pandos.calls.flatMap((call) => (call.call === 'join-group' ? [call.invite] : [])),
     links: () => pandos.calls.flatMap(({ call, ...link }) => (call === 'link-thread' ? [link as ReturnType<PandosUnderTest['links']>[number]] : [])),
     token: (given) => { next = 'token' in given ? { kind: 'token', ...given } : { kind: 'unavailable', ...given } },
     tokensAsked: () => asked,
     close: pandos.close,
   }
+})
+
+describe('how long Pandos gets to answer', () => {
+  it('is longer for a file and a group: it waits for them itself', async () => {
+    const waits = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const { chats } = pandosHost({ url: 'http://127.0.0.1:9', pluginKey: 'x' })
+      const caller = { assertion: 'x', expiresAt: 0 }
+      await chats.sendFile(caller, { to: '+49170', file: { name: 'a.txt', mimeType: 'text/plain', data: Uint8Array.from([65]) } })
+      await chats.joinGroup(caller, { invite: 'x' })
+      await chats.send(caller, { to: '+49170', text: 'Hi' })
+      await chats.read(caller)
+      expect(waits.mock.calls).toEqual([[110_000], [80_000], [60_000], [60_000]])
+    } finally {
+      waits.mockRestore()
+    }
+  })
 })
 
 describe('the time between two files of one tool call', () => {
